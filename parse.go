@@ -40,6 +40,16 @@ var modelledSections = map[string]func(r reader, lb *Lifebar, s iniSection){
 			lb.Name[i] = r.name(s.forPlayer("p", i+1), playerPrefix(i))
 		}
 	},
+	"guardbar": func(r reader, lb *Lifebar, s iniSection) {
+		for i := range lb.Guard {
+			lb.Guard[i] = r.gaugeBar(s.forPlayer("p", i+1), playerPrefix(i))
+		}
+	},
+	"stunbar": func(r reader, lb *Lifebar, s iniSection) {
+		for i := range lb.Stun {
+			lb.Stun[i] = r.gaugeBar(s.forPlayer("p", i+1), playerPrefix(i))
+		}
+	},
 	"winicon": func(r reader, lb *Lifebar, s iniSection) {
 		for i := range lb.WinIcon {
 			lb.WinIcon[i] = r.winIcon(s.forPlayer("p", i+1), playerPrefix(i))
@@ -66,10 +76,8 @@ var modelledSections = map[string]func(r reader, lb *Lifebar, s iniSection){
 // unmodelledSections are the sections Ikemen GO's loader reads that Parse
 // does not model yet. They are not reported as ignored.
 var unmodelledSections = map[string]bool{
-	"fightfx": true, "guardbar": true, "stunbar": true, "timer": true,
-	"score": true, "match": true, "ailevel": true, "wincount": true, "mode": true,
-	"turns ": true, "simul ": true, "simul_3p ": true, "simul_4p ": true,
-	"tag ": true, "tag_3p ": true, "tag_4p ": true,
+	"fightfx": true, "timer": true, "score": true, "match": true,
+	"ailevel": true, "wincount": true, "mode": true,
 }
 
 // Parse reads a fight.def as Ikemen GO's loadFightScreen does (src/fightscreen.go
@@ -91,6 +99,16 @@ func Parse(src string) (Lifebar, []Warning) {
 			r.legacyCombo = isVersionZero(s.keys["ikemenversion"])
 			continue
 		}
+		if l, team := layoutByPrefix(s.name); team {
+			// A subname that selects no element is skipped silently, as
+			// Ikemen GO does.
+			kind, ok := teamKind(s.subname)
+			if ok && !read[s.name+kind] {
+				read[s.name+kind] = true
+				r.readTeamSection(l.field(&lb), l.slots, kind, s)
+			}
+			continue
+		}
 		readSection, modelled := modelledSections[s.name]
 		if !modelled {
 			if !unmodelledSections[s.name] && !isBeginAction(s) {
@@ -108,6 +126,7 @@ func Parse(src string) (Lifebar, []Warning) {
 			readSection(r, &lb, iniSection{keys: iniKeys{}})
 		}
 	}
+	r.fillTeamLayouts(&lb, read, src)
 	slices.SortFunc(warnings, func(a, b Warning) int { return a.Line - b.Line })
 	return lb, warnings
 }

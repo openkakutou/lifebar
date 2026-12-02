@@ -8,9 +8,9 @@ import "github.com/openkakutou/character/air"
 // holds the default Ikemen GO gives it. Index 0 is player 1 (or team 1) and
 // index 1 is player 2 (or team 2).
 //
-// Keys that only matter to a mode other than single (the [Simul ...],
-// [Turns ...] and [Tag ...] families), and the sections listed in
-// unmodelledSections, are not read yet.
+// The fields up to Name are the single layout; the team layouts are in
+// Simul to Tag4P (see Layout). The sections listed in unmodelledSections are
+// not read yet.
 type Lifebar struct {
 	// Localcoord is [Info] localcoord, 320x240 when absent.
 	Localcoord [2]int
@@ -19,11 +19,20 @@ type Lifebar struct {
 	Power      [2]PowerBar
 	Face       [2]Face
 	Name       [2]Name
-	WinIcon    [2]WinIcon
-	Time       Time
-	Combo      [2]Combo
-	Round      Round
-	Action     [2]Action
+	// Guard and Stun are [Guardbar] and [Stunbar].
+	Guard [2]GaugeBar
+	Stun  [2]GaugeBar
+	// The team layouts: [Simul ...], [Turns ...], [Tag ...] and their _3P
+	// and _4P forms. A team section the file lacks is read as Ikemen GO
+	// reads it: see the comment on copyMissingTeamSections.
+	Simul, Turns, Tag TeamLayout
+	Simul3P, Simul4P  TeamLayout
+	Tag3P, Tag4P      TeamLayout
+	WinIcon           [2]WinIcon
+	Time              Time
+	Combo             [2]Combo
+	Round             Round
+	Action            [2]Action
 	// Animations holds the [Begin Action N] blocks by number. A block that
 	// does not parse is left out and reported as a Warning; the others are
 	// kept. A block without frames holds the frames of the next block.
@@ -156,6 +165,79 @@ func Pick(base Element, variants []Variant, value, max float64) Element {
 		}
 	}
 	return picked
+}
+
+// TeamLayout is one team layout's elements, one slot per player: slot i is
+// player i+1 (the pN. keys), so even slots are team 1 and odd slots team 2.
+// Turns has 2 slots, Simul3P and Tag3P 6, the others 8.
+type TeamLayout struct {
+	Life  []PlayerLife
+	Power []PowerBar
+	Guard []GaugeBar
+	Stun  []GaugeBar
+	Face  []Face
+	Name  []Name
+}
+
+// TeamMode is how a side fights: Ikemen GO's TeamMode (src/system.go:208-215
+// @ 54d4148a), which has no separate ratio mode.
+type TeamMode int
+
+const (
+	Single TeamMode = iota
+	Simul
+	Turns
+	Tag
+)
+
+// Layout is the team layout a side draws with, for its mode and number of
+// fighters, as Ikemen GO picks it (FightScreen.reset, fightscreen.go:5648-5670).
+// Simul and Tag use their _3P layout for three fighters and their _4P layout
+// for four or more.
+func (lb Lifebar) Layout(mode TeamMode, fighters int) TeamLayout {
+	switch mode {
+	case Simul:
+		return lb.bySize(fighters, lb.Simul, lb.Simul3P, lb.Simul4P)
+	case Tag:
+		return lb.bySize(fighters, lb.Tag, lb.Tag3P, lb.Tag4P)
+	case Turns:
+		return lb.Turns
+	}
+	return TeamLayout{
+		Life: lb.Life[:], Power: lb.Power[:], Guard: lb.Guard[:],
+		Stun: lb.Stun[:], Face: lb.Face[:], Name: lb.Name[:],
+	}
+}
+
+func (lb Lifebar) bySize(fighters int, two, three, four TeamLayout) TeamLayout {
+	if fighters == 3 {
+		return three
+	}
+	if fighters >= 4 {
+		return four
+	}
+	return two
+}
+
+// GaugeBar is a [Guardbar] or [Stunbar] player (Ikemen GO's GuardBar and
+// StunBar, fightscreen.go:1270 and :1545, which read the same keys). Its
+// front variants have no max form.
+type GaugeBar struct {
+	Bar
+	Shift, Warn Element
+	WarnRange   [2]int
+	// Value is the value. text, "%d" by default; ValueVariants are the
+	// pN.valueN. texts, in rising order of From, a percentage of the gauge.
+	Value         Text
+	ValueVariants []TextVariant
+	InvertFill    bool
+	ScaleFill     bool
+}
+
+// TextVariant is a text shown from a value on.
+type TextVariant struct {
+	From int
+	Text Text
 }
 
 // PlayerLife is a [Lifebar] player.

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Team layouts: `[Simul ...]`, `[Turns ...]`, `[Tag ...]` and their `_3P` / `_4P` forms, each with its life, power, guard and stun bars, faces and names for every player slot (`Lifebar.Simul` to `Lifebar.Tag4P`). A team section the file lacks takes another layout's elements, as Ikemen GO copies them.
+- `[Guardbar]` and `[Stunbar]` (`Lifebar.Guard`, `Lifebar.Stun`): bar elements, shift, warn, value texts and their per-value variants, fill flags.
+- `Lifebar.Layout`: the layout a side draws with, for its team mode and number of fighters, as Ikemen GO picks it.
+
 ## [0.3.1] - 2026-11-22
 
 ### Fixed

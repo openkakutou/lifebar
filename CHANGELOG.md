@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Life bars read their red life (`Red`, `RedVariants`), shift, warn element and range, value texts (`Value`, `RedValue` and their per-value variants) and `ScaleFill`; `PlayerLife.WarnShown` says when the warn element shows.
+- Power bars read their shift, counter and value texts per level (`CounterVariants`, `Value`, `ValueVariants`, `PowerBar.ValueText`), the counter and value rounding and `ScaleFill`.
+- `PickText` picks a text variant for a value, like `Pick` does for elements.
+- Every element and text reads its palette effect (`PalFX`), and every layout its `window` (`HasWindow`, `Window`).
+- `[Info] doubleres` (`Lifebar.DoubleRes`), from any `[Info]` section: it halves the shift of a mirrored element in `Screen.Place`.
+- A power bar's `-1` suffix (`counter-1.`, `front-1.`) is its max variant when no `max` one is written, as Ikemen GO keys it.
+
+### Changed
+- `Pick` and `PickText` start from an explicit variant 0 whatever the value, a negative one included, as Ikemen GO does.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added

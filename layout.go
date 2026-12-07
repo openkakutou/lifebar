@@ -10,11 +10,6 @@ import (
 // positions against (fightscreen.go:715-716, common.go:1472).
 var referenceSize = [2]float64{320, 240}
 
-// fntScale is the one-unit shift Ikemen GO gives a mirrored element: its
-// default fnt_scale (fightscreen.go:4846; 0.5 with MUGEN's doubleres, which
-// is not modelled).
-const fntScale = 1
-
 // Rect is an area of the view, in view pixels.
 type Rect struct{ X, Y, W, H float64 }
 
@@ -28,6 +23,10 @@ type Screen struct {
 	OffsetX float64
 	// PortraitScale is the factor Ikemen GO applies to face sprites.
 	PortraitScale float64
+
+	// fntScale is the shift Ikemen GO gives a mirrored element: its fnt_scale,
+	// 1 by default and 0.5 with doubleres (fightscreen.go:4846, 4925-4929).
+	fntScale float64
 
 	game, pixels [2]float64
 }
@@ -50,7 +49,12 @@ func (lb *Lifebar) Screen(game, pixels [2]int) Screen {
 	viewport := viewportWidth(localcoord, gameSize)
 	calcScale := viewport / localW
 	calcOffsetX := (viewport43 - localW*calcScale) / 2
+	fntScale := 1.0
+	if lb.DoubleRes {
+		fntScale = 0.5
+	}
 	return Screen{
+		fntScale:      fntScale,
 		Scale:         referenceSize[0] / viewport43 * calcScale,
 		OffsetX:       calcOffsetX / calcScale,
 		PortraitScale: localW / viewport43 * calcScale,
@@ -75,6 +79,7 @@ func viewportWidth(src [2]int, dst [2]float64) float64 {
 type axisView struct {
 	offset float64 // fightScreen.offsetX / offsetY, in lifebar units
 	scale  float64 // fightScreen.scale
+	shift  float64 // fightScreen.fnt_scale
 	mid    float64 // (game size - 320x240) / 2, in game units
 	screen float64 // view pixels per game unit
 }
@@ -82,6 +87,7 @@ type axisView struct {
 func (s Screen) axis(i int) axisView {
 	v := axisView{
 		scale:  s.Scale,
+		shift:  s.fntScale,
 		mid:    (s.game[i] - referenceSize[i]) / 2,
 		screen: float64(float32(s.pixels[i]) / float32(s.game[i])), // sys.widthScale is float32
 	}
@@ -194,8 +200,8 @@ type axisInput struct {
 	axis, size  int
 }
 
-// placeAxis places one axis. A mirrored axis shifts by fntScale
-// (common.go:1462-1467). The signed factor is the layout scale times the
+// placeAxis places one axis. A mirrored axis shifts by the screen's
+// fnt_scale (common.go:1462-1467). The signed factor is the layout scale times the
 // facing times the frame flip times the lifebar scale (anim.go:1072-1073);
 // the frame offset is multiplied by it (anim.go:1091-1092). When it is
 // negative the sprite is mirrored around its anchor, so its axis sits at the
@@ -205,7 +211,7 @@ func placeAxis(v axisView, in axisInput) (start, length float64, mirrored bool) 
 	shift := 0.0
 	if in.facing < 0 {
 		sign = -1
-		shift = fntScale
+		shift = v.shift
 	}
 	if in.flip {
 		sign = -sign

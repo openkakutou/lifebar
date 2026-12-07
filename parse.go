@@ -87,7 +87,7 @@ var unmodelledSections = map[string]bool{
 // the file lacks keeps the defaults of an empty one.
 func Parse(src string) (Lifebar, []Warning) {
 	sections := tokenize(src)
-	lb := Lifebar{Localcoord: readLocalcoord(sections)}
+	lb := Lifebar{Localcoord: readLocalcoord(sections), DoubleRes: readDoubleRes(sections)}
 	var warnings []Warning
 	lb.Animations, warnings = readAnimations(sections)
 	// Ikemen GO picks the combo syntax from the [Info] ikemenversion seen so far.
@@ -133,6 +133,23 @@ func Parse(src string) (Lifebar, []Warning) {
 
 func playerPrefix(index int) string {
 	return fmt.Sprintf("p%d.", index+1)
+}
+
+// readDoubleRes reads [Info] doubleres from every [Info] section: Ikemen GO
+// reads it in its section loop (fightscreen.go:4900-4929), and a later false
+// never resets a true.
+func readDoubleRes(sections []iniSection) bool {
+	for _, s := range sections {
+		if s.name != "info" {
+			continue
+		}
+		doubleRes := false
+		s.keys.flag("doubleres", &doubleRes)
+		if doubleRes {
+			return true
+		}
+	}
+	return false
 }
 
 // readLocalcoord reads [Info] localcoord from the first [Info] section only
@@ -340,7 +357,80 @@ func readLayout(k iniKeys, pre string, layerNo int) Layout {
 	k.ints(pre+"layerno", &l.LayerNo)
 	l.LayerNo = min(2, max(l.LayerNo, math.MinInt16))
 	k.floats(pre+"scale", &l.Scale[0], &l.Scale[1])
+	l.HasWindow = k.ints(pre+"window", &l.Window[0], &l.Window[1], &l.Window[2], &l.Window[3])
+	if l.HasWindow {
+		l.Window = normalizeWindow(l.Window)
+	}
 	return l
+}
+
+// normalizeWindow turns the corners x1, y1, x2, y2 of a window into its
+// x, y, width and height, swapping a corner that is reversed first
+// (common.go:1383-1394).
+func normalizeWindow(w [4]int) [4]int {
+	if w[2] < w[0] {
+		w[0], w[2] = w[2], w[0]
+	}
+	if w[3] < w[1] {
+		w[1], w[3] = w[3], w[1]
+	}
+	w[2] -= w[0]
+	w[3] -= w[1]
+	return w
+}
+
+// readPalFX is Ikemen GO's ReadPalFX (common.go:1568-1630) for the keys
+// pre+"palfx.". Like Ikemen GO, sinadd and sinmul share one buffer, and
+// sincolor and sinhue another: a value left empty keeps what the key read
+// before it left.
+func readPalFX(k iniKeys, pre string) PalFX {
+	pre += "palfx."
+	p := PalFX{Time: -1, Mul: [3]int{256, 256, 256}, Color: 1}
+	k.ints(pre+"time", &p.Time)
+	k.ints(pre+"add", &p.Add[0], &p.Add[1], &p.Add[2])
+	k.ints(pre+"mul", &p.Mul[0], &p.Mul[1], &p.Mul[2])
+	var s [4]int
+	if k.ints(pre+"sinadd", &s[0], &s[1], &s[2], &s[3]) {
+		p.SinAdd, p.SinAddCycle = sinAmplitudes(s)
+	}
+	if k.ints(pre+"sinmul", &s[0], &s[1], &s[2], &s[3]) {
+		p.SinMul, p.SinMulCycle = sinAmplitudes(s)
+	}
+	var c [2]int
+	if k.ints(pre+"sincolor", &c[0], &c[1]) {
+		p.SinColor, p.SinColorCycle = sinAmplitude(c)
+	}
+	if k.ints(pre+"sinhue", &c[0], &c[1]) {
+		p.SinHue, p.SinHueCycle = sinAmplitude(c)
+	}
+	k.flag(pre+"invertall", &p.InvertAll)
+	k.ints(pre+"invertblend", &p.InvertBlend)
+	var n float32
+	if k.floats(pre+"color", &n) {
+		p.Color = n / 256
+	}
+	if k.floats(pre+"hue", &n) {
+		p.Hue = n / 512
+	}
+	return p
+}
+
+// sinAmplitudes splits three amplitudes and a cycle; a negative cycle
+// negates the amplitudes and the cycle.
+func sinAmplitudes(s [4]int) (amplitudes [3]int, cycle int) {
+	sign := 1
+	if s[3] < 0 {
+		sign = -1
+	}
+	return [3]int{sign * s[0], sign * s[1], sign * s[2]}, sign * s[3]
+}
+
+// sinAmplitude is sinAmplitudes for one amplitude.
+func sinAmplitude(c [2]int) (amplitude, cycle int) {
+	if c[1] < 0 {
+		return -c[0], -c[1]
+	}
+	return c[0], c[1]
 }
 
 func signOf(n int) int {
@@ -362,6 +452,7 @@ func (r reader) element(k iniKeys, pre string, layerNo int) Element {
 		}
 	}
 	e.Layout = readLayout(k, pre, layerNo)
+	e.PalFX = readPalFX(k, pre)
 	return e
 }
 
@@ -373,6 +464,7 @@ func text(k iniKeys, pre, fallback string, layerNo, align int) Text {
 		Font:   TextFont{No: -1, Align: align, Color: [3]int{-1, -1, -1}, Alpha: 255},
 		Text:   fallback,
 		Layout: readLayout(k, pre, layerNo),
+		PalFX:  readPalFX(k, pre),
 	}
 	f := &t.Font
 	k.ints(pre+"font", &f.No, &f.Bank, &f.Align, &f.Color[0], &f.Color[1], &f.Color[2], &f.Alpha)
@@ -403,6 +495,10 @@ func (r reader) bar(k iniKeys, pre string) Bar {
 // readPBKeys, 911-935), in rising order.
 func (r reader) variants(k iniKeys, pre, name string, withMax bool) []Variant {
 	seen := map[string]bool{}
+	maxKey, hasMax := "", false
+	if withMax {
+		maxKey, hasMax = maxSuffix(k, pre, name)
+	}
 	var out []Variant
 	for key := range k {
 		rest, ok := strings.CutPrefix(key, pre+name)
@@ -415,13 +511,17 @@ func (r reader) variants(k iniKeys, pre, name string, withMax bool) []Variant {
 		}
 		suffix := rest[:dot]
 		v := Variant{Element: r.element(k, pre+name+suffix+".", 0)}
+		if hasMax && suffix == maxKey {
+			v.Max = true
+			seen[suffix] = true
+			out = append(out, v)
+			continue
+		}
 		n, err := strconv.Atoi(suffix)
-		numeric := err == nil && n >= 0
-		if !numeric && !(withMax && suffix == "max") {
+		if err != nil || n < 0 {
 			continue
 		}
 		v.From = n
-		v.Max = !numeric
 		seen[suffix] = true
 		out = append(out, v)
 	}
@@ -446,13 +546,111 @@ func (r reader) playerLife(k iniKeys, pre string) PlayerLife {
 	k.floats("mid.mult", &l.MidMult)
 	k.floats("mid.steps", &l.MidSteps)
 	l.MidSteps = max(1, l.MidSteps)
+	l.Red = r.element(k, pre+"red.", 0)
+	l.RedVariants = r.variants(k, pre, "red", false)
+	l.Shift = r.element(k, pre+"shift.", 0)
+	l.Warn = r.element(k, pre+"warn.", 0)
+	k.ints(pre+"warn.range", &l.WarnRange[0], &l.WarnRange[1])
+	l.Value = text(k, pre+"value.", "%d", 0, 0)
+	l.ValueVariants = textVariants(k, pre, "value", "%d")
+	l.RedValue = text(k, pre+"red.value.", "%d", 0, 0)
+	l.RedValueVariants = textVariants(k, pre, "red.value", "%d")
+	k.flag(pre+"scalefill", &l.ScaleFill)
 	return l
 }
 
 func (r reader) powerBar(k iniKeys, pre string) PowerBar {
-	p := PowerBar{Bar: r.withVariants(r.bar(k, pre), k, pre, true), Counter: text(k, pre+"counter.", "%i", 0, 0)}
+	p := PowerBar{
+		Bar:             r.withVariants(r.bar(k, pre), k, pre, true),
+		Shift:           r.element(k, pre+"shift.", 0),
+		Counter:         text(k, pre+"counter.", "%i", 0, 0),
+		CounterVariants: powerTextVariants(k, pre, "counter", "%i"),
+		Value:           text(k, pre+"value.", "%d", 0, 0),
+		ValueVariants:   powerTextVariants(k, pre, "value", "%d"),
+	}
+	k.ints(pre+"counter.format.rounding", &p.CounterRounding)
+	if p.CounterRounding < 1 {
+		p.CounterRounding = 1000
+	}
+	k.ints(pre+"value.format.power.rounding", &p.ValueRounding)
+	if p.ValueRounding < 1 {
+		p.ValueRounding = 1
+	}
 	k.flag(pre+"levelbars", &p.LevelBars)
+	k.flag(pre+"scalefill", &p.ScaleFill)
 	return p
+}
+
+// maxSuffix is the suffix of the max key of a power bar's pre+name keys: the
+// key stored at -1 by readPBKeys (fightscreen.go:911-935), which is "max" or
+// a number that reads as -1. A "max" spelling wins over a number; between
+// numbers the first in key order does.
+func maxSuffix(k iniKeys, pre, name string) (suffix string, ok bool) {
+	keys := make([]string, 0, len(k))
+	for key := range k {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	for _, key := range keys {
+		rest, found := strings.CutPrefix(key, pre+name)
+		if !found {
+			continue
+		}
+		candidate, _, hasDot := strings.Cut(rest, ".")
+		if !hasDot || candidate == "" {
+			continue
+		}
+		if candidate == "max" {
+			return candidate, true
+		}
+		_, err := strconv.ParseFloat(strings.TrimSpace(candidate), 64)
+		if !ok && err == nil && atoi(candidate) == -1 {
+			suffix, ok = candidate, true
+		}
+	}
+	return suffix, ok
+}
+
+// powerTextVariants reads the per-value texts pre+name+N.* and pre+name+max.*
+// of a power bar (readPBKeys, fightscreen.go:911-935), in rising order
+// of From (the max text, From 0, sorts first). The suffix is a number as Go's ParseFloat reads it, kept as
+// its integer part. Of two spellings of a number the first in key order wins
+// (Ikemen GO's depends on its map order).
+func powerTextVariants(k iniKeys, pre, name, fallback string) []TextVariant {
+	keys := make([]string, 0, len(k))
+	for key := range k {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	maxKey, hasMax := maxSuffix(k, pre, name)
+	seen := map[int]bool{}
+	var out []TextVariant
+	for _, key := range keys {
+		rest, ok := strings.CutPrefix(key, pre+name)
+		if !ok {
+			continue
+		}
+		suffix, _, found := strings.Cut(rest, ".")
+		if !found || suffix == "" {
+			continue
+		}
+		textPrefix := pre + name + suffix + "."
+		if hasMax && suffix == maxKey {
+			out = append(out, TextVariant{Max: true, Text: text(k, textPrefix, fallback, 0, 0)})
+			continue
+		}
+		if _, err := strconv.ParseFloat(strings.TrimSpace(suffix), 64); err != nil {
+			continue
+		}
+		n := atoi(suffix)
+		if n < 0 || seen[n] {
+			continue
+		}
+		seen[n] = true
+		out = append(out, TextVariant{From: n, Text: text(k, textPrefix, fallback, 0, 0)})
+	}
+	slices.SortStableFunc(out, func(a, b TextVariant) int { return a.From - b.From })
+	return out
 }
 
 // face is readFightScreenFace (fightscreen.go:1870).

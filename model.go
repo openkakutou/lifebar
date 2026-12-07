@@ -14,11 +14,15 @@ import "github.com/openkakutou/character/air"
 type Lifebar struct {
 	// Localcoord is [Info] localcoord, 320x240 when absent.
 	Localcoord [2]int
-	Files      Files
-	Life       [2]PlayerLife
-	Power      [2]PowerBar
-	Face       [2]Face
-	Name       [2]Name
+	// DoubleRes is [Info] doubleres (fightscreen.go:4925-4929), true when any
+	// [Info] section says so. It halves the shift of a mirrored
+	// element (see Lifebar.Screen).
+	DoubleRes bool
+	Files     Files
+	Life      [2]PlayerLife
+	Power     [2]PowerBar
+	Face      [2]Face
+	Name      [2]Name
 	// Guard and Stun are [Guardbar] and [Stunbar].
 	Guard [2]GaugeBar
 	Stun  [2]GaugeBar
@@ -90,6 +94,39 @@ type Layout struct {
 	// LayerNo is capped at 2, as Ikemen GO caps it.
 	LayerNo int
 	Scale   [2]float32
+	// HasWindow reports whether the window key was written; Window is then its
+	// x, y, width and height (common.go:1383-1394: Ikemen GO swaps reversed
+	// corners, then subtracts the first corner from the second). Without one
+	// Ikemen GO draws in the whole screen.
+	HasWindow bool
+	Window    [4]int
+}
+
+// PalFX is the palette effect of an element or a text, as Ikemen GO's
+// ReadPalFX leaves it (common.go:1568-1630) over the defaults of newPalFXDef
+// (image.go:50-57): time -1, mul 256 on each channel, color 1. A negative
+// sin cycle is read as its absolute value, with the sin amplitudes negated.
+type PalFX struct {
+	Time int
+	Add  [3]int
+	Mul  [3]int
+	// SinAdd and SinMul are the amplitudes of the sine-wave add and mul;
+	// SinColor and SinHue those of the color and hue. Each has the length of
+	// its period, in ticks, in its Cycle field.
+	SinAdd        [3]int
+	SinAddCycle   int
+	SinMul        [3]int
+	SinMulCycle   int
+	SinColor      int
+	SinColorCycle int
+	SinHue        int
+	SinHueCycle   int
+	InvertAll     bool
+	InvertBlend   int
+	// Color is the color key divided by 256 and Hue the hue key divided by
+	// 512.
+	Color float32
+	Hue   float32
 }
 
 // Element is a sprite or animation with its layout (Ikemen GO's AnimLayout).
@@ -104,6 +141,7 @@ type Element struct {
 	HasAnim bool
 	Anim    int
 	Layout  Layout
+	PalFX   PalFX
 }
 
 // TextFont is the font key of a text: font number, bank, alignment, then
@@ -122,6 +160,7 @@ type Text struct {
 	// Text is the text key with its quotes removed.
 	Text   string
 	Layout Layout
+	PalFX  PalFX
 }
 
 // Bar holds what the life and power bars share.
@@ -148,20 +187,42 @@ type Variant struct {
 // Pick is the element shown at value (of max): the variant with the highest
 // From value reaches, else base; a Max variant once value reaches max
 // (Ikemen GO's front selection, fightscreen.go:640-655 and resolvePBKey,
-// 1025-1041).
+// 1025-1041). Ikemen GO starts every choice at key 0, so a From 0 variant
+// replaces base whatever the value, a negative one included.
 func Pick(base Element, variants []Variant, value, max float64) Element {
 	picked := base
 	for _, v := range variants {
 		if v.Max {
 			continue
 		}
-		if value >= float64(v.From) {
+		if v.From == 0 || value >= float64(v.From) {
 			picked = v.Element
 		}
 	}
 	for _, v := range variants {
 		if v.Max && value >= max {
 			return v.Element
+		}
+	}
+	return picked
+}
+
+// PickText is the text shown at value (of max): Pick for texts. Ikemen GO
+// picks a life bar's value text this way (fightscreen.go:833-838), with the
+// life percentage as value.
+func PickText(base Text, variants []TextVariant, value, max float64) Text {
+	picked := base
+	for _, v := range variants {
+		if v.Max {
+			continue
+		}
+		if v.From == 0 || value >= float64(v.From) {
+			picked = v.Text
+		}
+	}
+	for _, v := range variants {
+		if v.Max && value >= max {
+			return v.Text
 		}
 	}
 	return picked
@@ -234,9 +295,11 @@ type GaugeBar struct {
 	ScaleFill     bool
 }
 
-// TextVariant is a text shown from a value on.
+// TextVariant is a text shown from a value on, or, Max, once the value is
+// full. A life or gauge bar has no Max text variant.
 type TextVariant struct {
 	From int
+	Max  bool
 	Text Text
 }
 
@@ -249,13 +312,83 @@ type PlayerLife struct {
 	MidDelay  int  // 30 by default
 	MidMult   float32
 	MidSteps  float32 // at least 1
+	// Red is the red life element (pN.red.*) and RedVariants its per-value
+	// elements (pN.redN.*). Their values are red life points, as
+	// redLife - life (fightscreen.go:775-797), not a percentage: pass that
+	// amount to Pick. An explicit red0 replaces Red.
+	Red         Element
+	RedVariants []Variant
+	Shift, Warn Element
+	// WarnRange is warn.range: see WarnShown.
+	WarnRange [2]int
+	// Value is the value. text, "%d" by default, and ValueVariants the
+	// pN.valueN. texts, picked by PickText with the life percentage.
+	Value         Text
+	ValueVariants []TextVariant
+	// RedValue and RedValueVariants are the same for pN.red.value. and
+	// pN.red.valueN., picked with the red life points like Red.
+	RedValue         Text
+	RedValueVariants []TextVariant
+	ScaleFill        bool
+}
+
+// WarnShown reports whether Warn is drawn at life, a ratio from 0 to 1:
+// within WarnRange as percentages, upper bound first (fightscreen.go:854).
+func (l PlayerLife) WarnShown(life float64) bool {
+	upper := float64(l.WarnRange[0]) / 100
+	lower := float64(l.WarnRange[1]) / 100
+	return life <= upper && life >= lower
 }
 
 // PowerBar is a [Powerbar] player.
 type PowerBar struct {
 	Bar
-	Counter   Text
-	LevelBars bool
+	Shift Element
+	// Counter is the counter. text, "%i" by default, and CounterVariants the
+	// pN.counterN. and pN.countermax. texts, picked by PickText with the
+	// power.
+	Counter         Text
+	CounterVariants []TextVariant
+	// Value is the value. text, "%d" by default, and ValueVariants its
+	// pN.valueN. and pN.valuemax. texts: see ValueText.
+	Value         Text
+	ValueVariants []TextVariant
+	// CounterRounding is counter.format.rounding and ValueRounding
+	// value.format.power.rounding; a value below 1 is read as 1000 and 1.
+	CounterRounding int
+	ValueRounding   int
+	LevelBars       bool
+	ScaleFill       bool
+}
+
+// ValueText is the value text shown at power (of max). Ikemen GO chooses it
+// with the counter's keys, not the value's own (fightscreen.go:1252:
+// resolvePBKey(pb.counter, ...)), then reads the value text at that key; it
+// would dereference nil for a key the value has no text at, so Value is
+// returned there.
+func (p PowerBar) ValueText(power, max int) Text {
+	from, atMax := counterKey(p.CounterVariants, power, max)
+	for _, v := range p.ValueVariants {
+		if v.From == from && v.Max == atMax {
+			return v.Text
+		}
+	}
+	return p.Value
+}
+
+// counterKey is resolvePBKey (fightscreen.go:1025-1041): the key of the
+// counter variant shown at power, 0 when none is reached, or the max key
+// once power is full.
+func counterKey(variants []TextVariant, power, max int) (from int, atMax bool) {
+	for _, v := range variants {
+		if v.Max && power >= max {
+			return 0, true
+		}
+		if !v.Max && v.From > from && power >= v.From {
+			from = v.From
+		}
+	}
+	return from, false
 }
 
 // Face is a [Face] player.

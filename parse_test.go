@@ -914,3 +914,300 @@ func TestParse_PerValueBarElements(t *testing.T) {
 		t.Errorf("p2 variants = %+v, want none", lb.Life[1].FrontVariants)
 	}
 }
+
+// fightscreen.go:521-526, 358-375: red elements are read like front ones;
+// p1.red.value5. is a red value text, never a red element, and p1.red5. is
+// never a red value text.
+func TestLoad_ReadsRedVariants(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.red.spr = 3,0\n" +
+		"p1.red20.spr = 3,20\n" +
+		"p1.red5x.spr = 3,99\n" +
+		"p1.red.value5.font = 1\n" +
+		"p1.red.value5.text = \"R\"\n" +
+		"p1.red.value.text = \"%p\"\n" +
+		"p2.red0.spr = 4,1\n" +
+		"p2.red.spr = 4,0\n")
+	p1 := lb.Life[0]
+	if p1.Red.Sprite != (SpriteRef{3, 0}) {
+		t.Errorf("Red = %+v, want sprite 3,0", p1.Red)
+	}
+	if len(p1.RedVariants) != 1 || p1.RedVariants[0].From != 20 || p1.RedVariants[0].Element.Sprite.Image != 20 {
+		t.Errorf("RedVariants = %+v, want only red20", p1.RedVariants)
+	}
+	if p1.RedValue.Text != "%p" {
+		t.Errorf("RedValue.Text = %q, want %%p", p1.RedValue.Text)
+	}
+	if len(p1.RedValueVariants) != 1 || p1.RedValueVariants[0].From != 5 || p1.RedValueVariants[0].Text.Text != "R" {
+		t.Errorf("RedValueVariants = %+v, want only red.value5", p1.RedValueVariants)
+	}
+	if len(p1.ValueVariants) != 0 {
+		t.Errorf("ValueVariants = %+v, want none: red.value5 is not value5", p1.ValueVariants)
+	}
+	p2 := lb.Life[1]
+	if len(p2.RedVariants) != 1 || p2.RedVariants[0].From != 0 || p2.RedVariants[0].Element.Sprite.Image != 1 {
+		t.Errorf("p2 RedVariants = %+v, want an explicit red0 replacing the base", p2.RedVariants)
+	}
+	if got := Pick(p2.Red, p2.RedVariants, 0, 0).Sprite; got != (SpriteRef{4, 1}) {
+		t.Errorf("p2 red picked = %v, want 4,1 (variant 0 replaces the base)", got)
+	}
+}
+
+// fightscreen.go:490-552.
+func TestLoad_ReadsLifeShiftWarnValueAndScaleFill(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.shift.spr = 5,1\n" +
+		"p1.warn.spr = 6,1\n" +
+		"p1.warn.range = 30,10\n" +
+		"p1.value.text = \"%d/%p\"\n" +
+		"p1.value50.text = \"half\"\n" +
+		"p1.valuex.text = \"no\"\n" +
+		"p1.scalefill = 1\n")
+	p1, p2 := lb.Life[0], lb.Life[1]
+	if p1.Shift.Sprite != (SpriteRef{5, 1}) || p1.Warn.Sprite != (SpriteRef{6, 1}) {
+		t.Errorf("shift/warn = %v %v", p1.Shift.Sprite, p1.Warn.Sprite)
+	}
+	if p1.WarnRange != [2]int{30, 10} {
+		t.Errorf("WarnRange = %v", p1.WarnRange)
+	}
+	if p1.Value.Text != "%d/%p" || len(p1.ValueVariants) != 1 || p1.ValueVariants[0].From != 50 {
+		t.Errorf("Value = %q, variants = %+v", p1.Value.Text, p1.ValueVariants)
+	}
+	if !p1.ScaleFill || p2.ScaleFill {
+		t.Errorf("ScaleFill = %v %v, want true false", p1.ScaleFill, p2.ScaleFill)
+	}
+	if p2.Value.Text != "%d" || p2.RedValue.Text != "%d" {
+		t.Errorf("default texts = %q %q, want %%d", p2.Value.Text, p2.RedValue.Text)
+	}
+}
+
+// fightscreen.go:904-1022.
+func TestLoad_ReadsPowerCounterAndValueVariants(t *testing.T) {
+	lb, _ := Parse("[Powerbar]\n" +
+		"p1.shift.spr = 7,1\n" +
+		"p1.counter.text = \"base\"\n" +
+		"p1.counter1000.text = \"L1\"\n" +
+		"p1.counter01000.text = \"dup\"\n" +
+		"p1.COUNTERmax.text = \"M\"\n" +
+		"p1.counterfoo.text = \"no\"\n" +
+		"p1.value.text = \"%d\"\n" +
+		"p1.value2000.text = \"V2\"\n" +
+		"p1.valuemax.text = \"VM\"\n" +
+		"p1.scalefill = 1\n")
+	p1 := lb.Power[0]
+	if p1.Shift.Sprite != (SpriteRef{7, 1}) || !p1.ScaleFill {
+		t.Errorf("shift = %v scalefill = %v", p1.Shift.Sprite, p1.ScaleFill)
+	}
+	// Sorted by From like Variant: the max text, whose From is 0, comes first.
+	if len(p1.CounterVariants) != 2 {
+		t.Fatalf("CounterVariants = %+v, want max and 1000", p1.CounterVariants)
+	}
+	max, plain := p1.CounterVariants[0], p1.CounterVariants[1]
+	if !max.Max || max.Text.Text != "M" {
+		t.Errorf("max counter variant = %+v, want text M", max)
+	}
+	if plain.From != 1000 || plain.Max {
+		t.Errorf("counter variant = %+v, want 1000", plain)
+	}
+	if len(p1.ValueVariants) != 2 || !p1.ValueVariants[0].Max || p1.ValueVariants[1].From != 2000 {
+		t.Errorf("ValueVariants = %+v", p1.ValueVariants)
+	}
+}
+
+func TestLoad_ReadsOneVariantForTwoSpellingsOfAPowerKeyNumber(t *testing.T) {
+	lb, _ := Parse("[Powerbar]\n" +
+		"p1.counter1000.text = \"first\"\n" +
+		"p1.counter01000.text = \"second\"\n")
+	variants := lb.Power[0].CounterVariants
+	if len(variants) != 1 || variants[0].From != 1000 {
+		t.Fatalf("CounterVariants = %+v, want one at 1000", variants)
+	}
+}
+
+// fightscreen.go:995-1003: a rounding below 1 is replaced, and the format
+// keys are not variants.
+func TestLoad_PowerRoundingDefaultsWhenBelowOne(t *testing.T) {
+	cases := map[string]struct{ counter, value int }{
+		"": {1000, 1},
+		"p1.counter.format.rounding = 0\np1.value.format.power.rounding = -4\n":   {1000, 1},
+		"p1.counter.format.rounding = 100\np1.value.format.power.rounding = 10\n": {100, 10},
+	}
+	for body, want := range cases {
+		lb, _ := Parse("[Powerbar]\n" + body)
+		p := lb.Power[0]
+		if p.CounterRounding != want.counter || p.ValueRounding != want.value {
+			t.Errorf("%q: rounding = %d %d, want %d %d", body, p.CounterRounding, p.ValueRounding, want.counter, want.value)
+		}
+		if len(p.CounterVariants) != 0 || len(p.ValueVariants) != 0 {
+			t.Errorf("%q: variants = %+v %+v, want none", body, p.CounterVariants, p.ValueVariants)
+		}
+	}
+}
+
+// common.go:1568-1630.
+func TestLoad_ReadsPalFXOfAnElementAndAText(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.front.palfx.time = 30\n" +
+		"p1.front.palfx.add = 1,2,3\n" +
+		"p1.front.palfx.mul = 100,110,120\n" +
+		"p1.front.palfx.sinadd = 4,5,6,-60\n" +
+		"p1.front.palfx.sinmul = 7,8,9,20\n" +
+		"p1.front.palfx.sincolor = 10,-30\n" +
+		"p1.front.palfx.sinhue = 11,40\n" +
+		"p1.front.palfx.invertall = 1\n" +
+		"p1.front.palfx.invertblend = 2\n" +
+		"p1.front.palfx.color = 128\n" +
+		"p1.front.palfx.hue = 256\n" +
+		"p1.value.palfx.add = 9,9,9\n")
+	got := lb.Life[0].Front.PalFX
+	want := PalFX{
+		Time: 30, Add: [3]int{1, 2, 3}, Mul: [3]int{100, 110, 120},
+		SinAdd: [3]int{-4, -5, -6}, SinAddCycle: 60,
+		SinMul: [3]int{7, 8, 9}, SinMulCycle: 20,
+		SinColor: -10, SinColorCycle: 30, SinHue: 11, SinHueCycle: 40,
+		InvertAll: true, InvertBlend: 2, Color: 0.5, Hue: 0.5,
+	}
+	if got != want {
+		t.Errorf("front palfx = %+v, want %+v", got, want)
+	}
+	if lb.Life[0].Value.PalFX.Add != [3]int{9, 9, 9} {
+		t.Errorf("value palfx = %+v, want add 9,9,9", lb.Life[0].Value.PalFX)
+	}
+}
+
+func TestLoad_PalFXDefaultsToTheIdentityEffect(t *testing.T) {
+	lb, _ := Parse("")
+	want := PalFX{Time: -1, Mul: [3]int{256, 256, 256}, Color: 1}
+	if got := lb.Life[0].Front.PalFX; got != want {
+		t.Errorf("default palfx = %+v, want %+v", got, want)
+	}
+	if got := lb.Life[0].Value.PalFX; got != want {
+		t.Errorf("default text palfx = %+v, want %+v", got, want)
+	}
+}
+
+func TestLoad_PalFXKeepsDefaultsForEmptyValues(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\np1.front.palfx.mul = ,300\np1.front.palfx.color = abc\n")
+	got := lb.Life[0].Front.PalFX
+	if got.Mul != [3]int{256, 300, 256} || got.Color != 0 {
+		t.Errorf("palfx = %+v, want mul 256,300,256 and color 0 (an unparsable number reads as 0)", got)
+	}
+}
+
+// common.go:1383-1394.
+func TestLoad_ReadsAWindowAsPositionAndSize(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\np1.front.window = 10,20,110,70\n")
+	l := lb.Life[0].Front.Layout
+	if !l.HasWindow || l.Window != [4]int{10, 20, 100, 50} {
+		t.Errorf("window = %v %v, want 10,20,100,50", l.HasWindow, l.Window)
+	}
+}
+
+func TestLoad_ReadsAWindowWithReversedCorners(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\np1.front.window = 110,70,10,20\n")
+	l := lb.Life[0].Front.Layout
+	if !l.HasWindow || l.Window != [4]int{10, 20, 100, 50} {
+		t.Errorf("window = %v %v, want 10,20,100,50", l.HasWindow, l.Window)
+	}
+}
+
+func TestLoad_AWindowIsAbsentWhenNotWritten(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\np1.front.window =\n")
+	l := lb.Life[0].Front.Layout
+	if l.HasWindow || l.Window != [4]int{} {
+		t.Errorf("window = %v %v, want none", l.HasWindow, l.Window)
+	}
+}
+
+// fightscreen.go:4925-4929.
+func TestLoad_ReadsDoubleResFromAnyInfoSection(t *testing.T) {
+	cases := map[string]bool{
+		"":                                false,
+		"[Info]\ndoubleres = 1\n":         true,
+		"[Info]\ndoubleres = 4\n":         true,
+		"[Info]\ndoubleres = 0\n":         false,
+		"[Info]\n[Info]\ndoubleres = 1\n": true,
+		"[Info]\ndoubleres = 1\n[Info]\n": true,
+		"[Info]\ndoubleres = 1\n[Info]\ndoubleres = 0\n": true,
+	}
+	for src, want := range cases {
+		lb, _ := Parse(src)
+		if lb.DoubleRes != want {
+			t.Errorf("%q: DoubleRes = %v, want %v", src, lb.DoubleRes, want)
+		}
+	}
+}
+
+func TestLoad_ReadsTheRealFixtures(t *testing.T) {
+	def, _ := Parse(fixture(t, "ikemen-default-fight.def"))
+	if !def.Life[0].ScaleFill || !def.Life[1].ScaleFill {
+		t.Errorf("default fight.def: ScaleFill = %v %v, want true", def.Life[0].ScaleFill, def.Life[1].ScaleFill)
+	}
+	tag := def.Tag.Life[2]
+	if !tag.Red.HasSprite || tag.Red.Sprite != (SpriteRef{24, 1}) {
+		t.Errorf("default fight.def: [Tag Lifebar] p3 red = %+v, want sprite 24,1", tag.Red)
+	}
+	if tag.Red.PalFX.SinMul != [3]int{64, 64, 64} || tag.Red.PalFX.SinMulCycle != 60 {
+		t.Errorf("default fight.def: p3 red palfx = %+v, want sinmul 64,64,64 over 60", tag.Red.PalFX)
+	}
+	if def.Life[0].Mid.PalFX.Mul != [3]int{200, 200, 200} {
+		t.Errorf("default fight.def: p1 mid palfx = %+v", def.Life[0].Mid.PalFX)
+	}
+
+	if got := def.Power[0].CounterVariants; len(got) == 0 || got[len(got)-1].From != 10000 {
+		t.Errorf("default fight.def: p1 counter variants = %+v, want ending at 10000", got)
+	}
+
+	gms, _ := Parse(fixture(t, "gms-ikemen-go-fixture.def"))
+	if !gms.DoubleRes {
+		t.Error("gms fixture: DoubleRes = false, want true")
+	}
+	if got := gms.Guard[0].Front.PalFX.Add; got != [3]int{-256, 0, -256} {
+		t.Errorf("gms fixture: p1 guard front palfx add = %v, want -256,0,-256", got)
+	}
+	if got := gms.Life[0].Shift.PalFX; got.Add != [3]int{40, -70, -200} || got.Color != 0 {
+		t.Errorf("gms fixture: p1 shift palfx = %+v", got)
+	}
+}
+
+// readPBKeys (fightscreen.go:911-935) stores a numeric suffix at its integer
+// value and the max key at -1: a suffix reading -1 is the max text, unless a
+// "max" spelling exists.
+func TestLoad_ASuffixOfMinusOneIsTheMaxVariantOfAPowerBar(t *testing.T) {
+	lb, _ := Parse("[Powerbar]\n" +
+		"p1.counter-1.text = \"neg\"\n" +
+		"p1.front-1.spr = 2,7\n" +
+		"p1.value-2.text = \"dropped\"\n" +
+		"p2.counter-1.text = \"neg\"\n" +
+		"p2.countermax.text = \"max\"\n" +
+		"p2.front-1.spr = 2,7\n" +
+		"p2.frontmax.spr = 2,8\n")
+	p1, p2 := lb.Power[0], lb.Power[1]
+	if len(p1.CounterVariants) != 1 || !p1.CounterVariants[0].Max || p1.CounterVariants[0].Text.Text != "neg" {
+		t.Errorf("p1 CounterVariants = %+v, want the -1 text as max", p1.CounterVariants)
+	}
+	if len(p1.FrontVariants) != 1 || !p1.FrontVariants[0].Max || p1.FrontVariants[0].Element.Sprite.Image != 7 {
+		t.Errorf("p1 FrontVariants = %+v, want front-1 as max", p1.FrontVariants)
+	}
+	if len(p1.ValueVariants) != 0 {
+		t.Errorf("p1 ValueVariants = %+v, want none: -2 is dropped", p1.ValueVariants)
+	}
+	if len(p2.CounterVariants) != 1 || p2.CounterVariants[0].Text.Text != "max" {
+		t.Errorf("p2 CounterVariants = %+v, want the max spelling", p2.CounterVariants)
+	}
+	if len(p2.FrontVariants) != 1 || p2.FrontVariants[0].Element.Sprite.Image != 8 {
+		t.Errorf("p2 FrontVariants = %+v, want the max spelling", p2.FrontVariants)
+	}
+}
+
+func TestPick_StartsFromAVariantZeroWhateverTheValue(t *testing.T) {
+	base := Element{Sprite: SpriteRef{1, 0}}
+	zero := Element{Sprite: SpriteRef{1, 9}}
+	got := Pick(base, []Variant{{From: 0, Element: zero}, {From: 20}}, -5, 100)
+	if got.Sprite != zero.Sprite {
+		t.Errorf("negative value: %v, want the variant 0", got.Sprite)
+	}
+	if got := Pick(base, nil, -5, 100); got.Sprite != base.Sprite {
+		t.Errorf("no variants: %v, want the base", got.Sprite)
+	}
+}

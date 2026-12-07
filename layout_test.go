@@ -296,3 +296,20 @@ func TestPlace_FlippedBothWaysMirrorsXAndY(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+// fightscreen.go:4925-4929, common.go:1463: doubleres halves the one-unit
+// shift of a mirrored element.
+func TestPlace_ShiftsAMirroredElementByHalfAUnitWithDoubleRes(t *testing.T) {
+	e := Element{Layout: Layout{Offset: [2]float32{10, 4}, Facing: -1, VFacing: 1, Scale: [2]float32{1, 1}}}
+	for _, tc := range []struct {
+		doubleRes bool
+		wantX     float64
+	}{{false, 46}, {true, 45.75}} {
+		lb := Lifebar{Localcoord: [2]int{640, 480}, DoubleRes: tc.doubleRes}
+		s := lb.Screen([2]int{320, 240}, [2]int{320, 240})
+		got := s.Place(e, air.Frame{X: 2, Y: 1}, spriteBox, [2]int{100, 0})
+		if got.X != tc.wantX {
+			t.Errorf("doubleres %v: X = %v, want %v", tc.doubleRes, got.X, tc.wantX)
+		}
+	}
+}

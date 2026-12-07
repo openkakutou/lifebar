@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: [001]
 ---
 # Resolve the files referenced by [Files]
@@ -10,5 +10,5 @@ Load the sprite file through `sff`, fonts through `fnt`, the lifebar sound and f
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, validated against real lifebar packs; every rule grounded in Ikemen GO's source (`fightscreen.go`, cited by file:line and commit).
 
 ## Acceptance Criteria
-- [ ] A real lifebar folder resolves every referenced file
-- [ ] A missing file is reported with its exact name, never a panic
+- [x] A real lifebar folder resolves every referenced file
+- [x] A missing file is reported with its exact name, never a panic

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `LoadFiles` finds and loads the files `[Files]` references (sprites, sounds, fightfx files, fonts) the way Ikemen GO searches them: beside the `fight.def`, then in the folders you give, ignoring case. It returns each file's path with its parsed content, and a `FileError` naming the key and the exact written name for any file it cannot find or read; `FileError.RefusesLifebar` tells whether Ikemen GO would reject the whole lifebar for it, and a file that is not found has `ErrFileNotFound` as its cause. A bitmap v2 font also loads its sprite file.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added

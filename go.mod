@@ -2,6 +2,9 @@ module github.com/openkakutou/lifebar
 
 go 1.26.1
 
-require github.com/openkakutou/character v0.26.0
-
-require github.com/openkakutou/sff v0.10.1 // indirect
+require (
+	github.com/openkakutou/character v0.26.0
+	github.com/openkakutou/fnt v0.3.0
+	github.com/openkakutou/sff v0.10.1
+	github.com/openkakutou/snd v0.7.2
+)

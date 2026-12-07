@@ -18,3 +18,17 @@ a personal reference collection, informally distributed as freeware in the
 MUGEN/Ikemen GO community with no formal licence. Their provenance is
 described in `lifebar-viewer-web/src/lifebar/testdata/README.md`; the files
 are copied here unchanged.
+
+## `files/`
+
+Small binary files for the tests that resolve `[Files]` references, copied
+from the sibling repos' fixtures (one edit noted below).
+
+| File | Source |
+|---|---|
+| `tiny.snd` | `snd/testdata/files/v1-8bit.snd` (one 8-bit sound, group 40) |
+| `tiny.sff` | `sff/testdata/files/v2-rle8.sff` |
+| `num1.fnt` | `fnt/testdata/elecbyte/num1.fnt` (v1 font) |
+| `truetype-font.def` | `fnt/testdata/elecbyte/msgothic-tt36.def` (v2 font with no sprite file) |
+| `bitmap-font.def` | `fnt/testdata/elecbyte/num1.def` (v2 font that needs its sprite file); only its `File` line is changed, to `bitmap-font.sff` |
+| `bitmap-font.sff` | `fnt/testdata/elecbyte/num1.sff` |

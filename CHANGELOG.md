@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
 ### Added
 - Life bars read their red life (`Red`, `RedVariants`), shift, warn element and range, value texts (`Value`, `RedValue` and their per-value variants) and `ScaleFill`; `PlayerLife.WarnShown` says when the warn element shows.
 - Power bars read their shift, counter and value texts per level (`CounterVariants`, `Value`, `ValueVariants`, `PowerBar.ValueText`), the counter and value rounding and `ScaleFill`.

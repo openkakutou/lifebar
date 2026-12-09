@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Life, guard and stun elements and value texts are now chosen from the life ratio (life over max life), computed as Ikemen GO does. Power bars, red life and the power counter text each have their own choice, made on whole points.
+
+### Fixed
+- Life, guard and stun bars now pick their per-value elements and texts as Ikemen GO does. A life exactly on a threshold shows that threshold's element: 290 life out of 1000 shows the 29 % one. The warn element shows at a life exactly on its range bound. Numbered background layers are keyed as in Ikemen GO, so a `bg150` written for the second layer stays hidden there too.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

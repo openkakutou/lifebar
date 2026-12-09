@@ -230,3 +230,26 @@ p1.pos = 7, 0
 		t.Errorf("single layout = %d guard, %d name slots, want 2", len(single.Guard), len(single.Name))
 	}
 }
+
+// fightscreen.go:1310-1322, 1585: guard and stun bars read their variants
+// as the life bar does (p1.bg150. is keyed 150 and empty).
+func TestParse_GuardAndStunVariantsAreKeyedAsIkemenGO(t *testing.T) {
+	lb, _ := Parse("[Guardbar]\n" +
+		"p1.front050.spr = 1,99\n" +
+		"p1.front50.spr = 1,50\n" +
+		"p1.bg150.spr = 1,1\n" +
+		"[Stunbar]\n" +
+		"p1.front20.5.spr = 2,1\n" +
+		"p1.front30.spr = 2,30\n")
+	g := lb.Guard[0]
+	if len(g.FrontVariants) != 1 || g.FrontVariants[0].From != 50 || g.FrontVariants[0].Element.Sprite != (SpriteRef{1, 50}) {
+		t.Errorf("guard FrontVariants = %+v, want one keyed 50 reading front50.", g.FrontVariants)
+	}
+	if len(g.Bg1Variants) != 1 || g.Bg1Variants[0].From != 150 || g.Bg1Variants[0].Element.HasSprite {
+		t.Errorf("guard Bg1Variants = %+v, want one keyed 150, empty", g.Bg1Variants)
+	}
+	s := lb.Stun[0]
+	if len(s.FrontVariants) != 1 || s.FrontVariants[0].From != 30 || s.FrontVariants[0].Element.Sprite != (SpriteRef{2, 30}) {
+		t.Errorf("stun FrontVariants = %+v, want only front30", s.FrontVariants)
+	}
+}

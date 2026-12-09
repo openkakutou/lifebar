@@ -3,6 +3,7 @@ package lifebar
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -490,10 +491,47 @@ func (r reader) bar(k iniKeys, pre string) Bar {
 	return b
 }
 
-// variants reads the per-value elements pre+name+N.* (and, withMax,
-// pre+name+max.*) of a bar (readMultipleValuesF, fightscreen.go:378-396;
-// readPBKeys, 911-935), in rising order.
-func (r reader) variants(k iniKeys, pre, name string, withMax bool) []Variant {
+// floatVariants reads the per-value elements of a life, guard or stun bar as
+// readMultipleValuesF does (fightscreen.go:378-396): a key counts when it
+// starts with pre+name+digits+"."; only if all its digit runs (the player
+// number's included) number exactly 2, the second one is the value v. The
+// variant is keyed float32(v), the first key found per key wins, and its
+// element is read from pre+name+v+".": p1.bg150.* is keyed 150 and read from
+// p1.bg1150., p1.front050.* is keyed 50 and read from p1.front50..
+// shortcut: From is int(v), imprecise beyond 2^24 (float32 key), never in a
+// real file.
+func (r reader) floatVariants(k iniKeys, pre, name string) []Variant {
+	start := regexp.MustCompile("^" + regexp.QuoteMeta(pre+name) + "[0-9]+\\.")
+	digits := regexp.MustCompile("[0-9]+")
+	seen := map[float32]bool{}
+	var out []Variant
+	for key := range k {
+		if !start.MatchString(key) {
+			continue
+		}
+		runs := digits.FindAllString(key, -1)
+		if len(runs) != 2 {
+			continue
+		}
+		v, _ := strconv.ParseFloat(runs[1], 64) // a digit run always parses
+		key := float32(v)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		suffix := fmt.Sprintf("%v", v)
+		element := r.element(k, pre+name+suffix+".", 0)
+		out = append(out, Variant{From: int(v), Element: element})
+	}
+	slices.SortFunc(out, func(a, b Variant) int { return a.From - b.From })
+	return out
+}
+
+// intVariants reads the per-value elements pre+name+N.* (and, withMax,
+// pre+name+max.*) of a bar (readPBKeys, fightscreen.go:911-935), in rising
+// order. Red life elements use it too, with withMax false: they are read by
+// readMultipleValues (fightscreen.go:350-375), not floatVariants.
+func (r reader) intVariants(k iniKeys, pre, name string, withMax bool) []Variant {
 	seen := map[string]bool{}
 	maxKey, hasMax := "", false
 	if withMax {
@@ -529,17 +567,22 @@ func (r reader) variants(k iniKeys, pre, name string, withMax bool) []Variant {
 	return out
 }
 
-// withVariants is b with its per-value elements.
-func (r reader) withVariants(b Bar, k iniKeys, pre string, withMax bool) Bar {
-	b.Bg0Variants = r.variants(k, pre, "bg0", withMax)
-	b.Bg1Variants = r.variants(k, pre, "bg1", withMax)
-	b.Bg2Variants = r.variants(k, pre, "bg2", withMax)
-	b.FrontVariants = r.variants(k, pre, "front", withMax)
+// withVariants is b with its per-value elements, read by read.
+func withVariants(b Bar, k iniKeys, pre string, read func(iniKeys, string, string) []Variant) Bar {
+	b.Bg0Variants = read(k, pre, "bg0")
+	b.Bg1Variants = read(k, pre, "bg1")
+	b.Bg2Variants = read(k, pre, "bg2")
+	b.FrontVariants = read(k, pre, "front")
 	return b
 }
 
+// powerVariants reads a power bar's per-value elements, with their max form.
+func (r reader) powerVariants(k iniKeys, pre, name string) []Variant {
+	return r.intVariants(k, pre, name, true)
+}
+
 func (r reader) playerLife(k iniKeys, pre string) PlayerLife {
-	l := PlayerLife{Bar: r.withVariants(r.bar(k, pre), k, pre, false), MidFreeze: true, MidDelay: 30, MidMult: 1, MidSteps: 8}
+	l := PlayerLife{Bar: withVariants(r.bar(k, pre), k, pre, r.floatVariants), MidFreeze: true, MidDelay: 30, MidMult: 1, MidSteps: 8}
 	k.flag("mid.shift", &l.MidShift)
 	k.flag("mid.freeze", &l.MidFreeze)
 	k.ints("mid.delay", &l.MidDelay)
@@ -547,7 +590,7 @@ func (r reader) playerLife(k iniKeys, pre string) PlayerLife {
 	k.floats("mid.steps", &l.MidSteps)
 	l.MidSteps = max(1, l.MidSteps)
 	l.Red = r.element(k, pre+"red.", 0)
-	l.RedVariants = r.variants(k, pre, "red", false)
+	l.RedVariants = r.intVariants(k, pre, "red", false)
 	l.Shift = r.element(k, pre+"shift.", 0)
 	l.Warn = r.element(k, pre+"warn.", 0)
 	k.ints(pre+"warn.range", &l.WarnRange[0], &l.WarnRange[1])
@@ -561,7 +604,7 @@ func (r reader) playerLife(k iniKeys, pre string) PlayerLife {
 
 func (r reader) powerBar(k iniKeys, pre string) PowerBar {
 	p := PowerBar{
-		Bar:             r.withVariants(r.bar(k, pre), k, pre, true),
+		Bar:             withVariants(r.bar(k, pre), k, pre, r.powerVariants),
 		Shift:           r.element(k, pre+"shift.", 0),
 		Counter:         text(k, pre+"counter.", "%i", 0, 0),
 		CounterVariants: powerTextVariants(k, pre, "counter", "%i"),

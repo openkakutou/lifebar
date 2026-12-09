@@ -78,6 +78,8 @@ If tests or lint fail: diagnose, fix, re-run, up to 3 attempts; escalate only on
 | `vibe:review-comments` | ✅ | always active |
 | `vibe:review-signatures` | ✅ | always active |
 | `vibe:review-coordination` | ✅ | always active |
+| `vibe:review-architecture` | ✅ | active: `.vibe/` exists |
+| `vibe:review-solid` | ❌ | inactive: one flat package of data types and functions, no interfaces |
 | `vibe:review-docs` | ✅ | active: Markdown documentation beyond the README (`.vibe/`, ADRs) |
 | `vibe:review-ddd` | ❌ | inactive: no explicit domain layer |
 | `vibe:review-performance` | ❌ | inactive: library |

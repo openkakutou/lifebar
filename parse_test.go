@@ -899,14 +899,14 @@ func TestParse_PerValueBarElements(t *testing.T) {
 		"p1.front1000.spr = 2,1\n" +
 		"p1.frontmax.spr = 2,9\n")
 	life := lb.Life[0].Bar
-	for pct, want := range map[float64]int{10: 0, 50: 50, 79: 50, 100: 80} {
-		if got := Pick(life.Front, life.FrontVariants, pct, 100).Sprite.Image; got != want {
-			t.Errorf("life %v%%: front image %d, want %d", pct, got, want)
+	for ratio, want := range map[float32]int{0.10: 0, 0.50: 50, 0.79: 50, 1: 80} {
+		if got := Pick(life.Front, life.FrontVariants, ratio).Sprite.Image; got != want {
+			t.Errorf("life ratio %v: front image %d, want %d", ratio, got, want)
 		}
 	}
 	power := lb.Power[0].Bar
-	for value, want := range map[float64]int{500: 0, 1500: 1, 3000: 9} {
-		if got := Pick(power.Front, power.FrontVariants, value, 3000).Sprite.Image; got != want {
+	for value, want := range map[int]int{500: 0, 1500: 1, 3000: 9} {
+		if got := PickPower(power.Front, power.FrontVariants, value, 3000).Sprite.Image; got != want {
 			t.Errorf("power %v: front image %d, want %d", value, got, want)
 		}
 	}
@@ -948,7 +948,7 @@ func TestLoad_ReadsRedVariants(t *testing.T) {
 	if len(p2.RedVariants) != 1 || p2.RedVariants[0].From != 0 || p2.RedVariants[0].Element.Sprite.Image != 1 {
 		t.Errorf("p2 RedVariants = %+v, want an explicit red0 replacing the base", p2.RedVariants)
 	}
-	if got := Pick(p2.Red, p2.RedVariants, 0, 0).Sprite; got != (SpriteRef{4, 1}) {
+	if got := PickPoints(p2.Red, p2.RedVariants, 0).Sprite; got != (SpriteRef{4, 1}) {
 		t.Errorf("p2 red picked = %v, want 4,1 (variant 0 replaces the base)", got)
 	}
 }
@@ -1200,14 +1200,71 @@ func TestLoad_ASuffixOfMinusOneIsTheMaxVariantOfAPowerBar(t *testing.T) {
 	}
 }
 
-func TestPick_StartsFromAVariantZeroWhateverTheValue(t *testing.T) {
-	base := Element{Sprite: SpriteRef{1, 0}}
-	zero := Element{Sprite: SpriteRef{1, 9}}
-	got := Pick(base, []Variant{{From: 0, Element: zero}, {From: 20}}, -5, 100)
-	if got.Sprite != zero.Sprite {
-		t.Errorf("negative value: %v, want the variant 0", got.Sprite)
+// fightscreen.go:378-396: the key counts the player number's digits, so
+// p1.bg150.* is keyed 150 and read from p1.bg1150. (absent: empty), never
+// shown; p1.bg230.* likewise. p2.bg1150.* is keyed 1150 and read from
+// p2.bg11150., so no bg1 variant ever has an element.
+func TestParse_LifeBgVariantsAreKeyedAsIkemenGO(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.bg1.spr = 1,0\n" +
+		"p1.bg150.spr = 1,50\n" +
+		"p1.bg2.spr = 2,0\n" +
+		"p1.bg230.spr = 2,30\n" +
+		"p2.bg1.spr = 3,0\n" +
+		"p2.bg1150.spr = 3,7\n")
+	p1 := lb.Life[0].Bar
+	if len(p1.Bg1Variants) != 1 || p1.Bg1Variants[0].From != 150 || p1.Bg1Variants[0].Element.HasSprite {
+		t.Errorf("p1 Bg1Variants = %+v, want one keyed 150 with an empty element", p1.Bg1Variants)
 	}
-	if got := Pick(base, nil, -5, 100); got.Sprite != base.Sprite {
-		t.Errorf("no variants: %v, want the base", got.Sprite)
+	if len(p1.Bg2Variants) != 1 || p1.Bg2Variants[0].From != 230 || p1.Bg2Variants[0].Element.HasSprite {
+		t.Errorf("p1 Bg2Variants = %+v, want one keyed 230 with an empty element", p1.Bg2Variants)
+	}
+	if got := Pick(p1.Bg1, p1.Bg1Variants, 1).Sprite; got != (SpriteRef{1, 0}) {
+		t.Errorf("p1 bg1 at full life = %v, want the base 1,0", got)
+	}
+	p2 := lb.Life[1].Bar
+	if len(p2.Bg1Variants) != 1 || p2.Bg1Variants[0].From != 1150 || p2.Bg1Variants[0].Element.HasSprite {
+		t.Errorf("p2 Bg1Variants = %+v, want one keyed 1150 with an empty element", p2.Bg1Variants)
+	}
+}
+
+// fightscreen.go:386-392: p1.front050. is keyed 50 and read from p1.front50.,
+// so only front50.* gives it an element.
+// fightscreen.go:378-396: p1.bg020. is keyed 20 and read from p1.bg020., so a
+// bg0 variant has its element. (A bg1 or bg2 variant never does: the digit of
+// the name joins the value, so the key read is always another one.)
+func TestParse_ABg0VariantReadsItsOwnElement(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.bg020.spr = 7,20\n")
+	got := lb.Life[0].Bg0Variants
+	if len(got) != 1 || got[0].From != 20 || got[0].Element.Sprite != (SpriteRef{7, 20}) {
+		t.Errorf("p1 Bg0Variants = %+v, want one keyed 20 reading bg020.", got)
+	}
+}
+
+func TestParse_ALeadingZeroVariantIsReadFromTheUnpaddedKey(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.front050.spr = 1,99\n" +
+		"p2.front050.spr = 2,99\n" +
+		"p2.front50.spr = 2,50\n")
+	p1 := lb.Life[0].FrontVariants
+	if len(p1) != 1 || p1[0].From != 50 || p1[0].Element.HasSprite {
+		t.Errorf("p1 FrontVariants = %+v, want one keyed 50 with an empty element", p1)
+	}
+	p2 := lb.Life[1].FrontVariants
+	if len(p2) != 1 || p2[0].From != 50 || p2[0].Element.Sprite != (SpriteRef{2, 50}) {
+		t.Errorf("p2 FrontVariants = %+v, want one keyed 50 reading front50.", p2)
+	}
+}
+
+// fightscreen.go:385: a key without exactly 2 digit runs is ignored.
+func TestParse_AVariantKeyWithThreeDigitRunsIsIgnored(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.front20.5.spr = 1,1\n" +
+		"p1.front30x.spr = 1,2\n" +
+		"p1.front40.spr = 1,40\n")
+	got := lb.Life[0].FrontVariants
+	if len(got) != 1 || got[0].From != 40 {
+		t.Errorf("FrontVariants = %+v, want only front40", got)
 	}
 }

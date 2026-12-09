@@ -172,7 +172,7 @@ type Bar struct {
 	LeaderOnTop     bool
 	// Bg0Variants, Bg1Variants, Bg2Variants and FrontVariants are the
 	// per-value elements (p1.front50.*, p1.frontmax.*), in rising order:
-	// see Pick.
+	// see Pick and PickPower.
 	Bg0Variants, Bg1Variants, Bg2Variants, FrontVariants []Variant
 }
 
@@ -184,45 +184,72 @@ type Variant struct {
 	Element Element
 }
 
-// Pick is the element shown at value (of max): the variant with the highest
-// From value reaches, else base; a Max variant once value reaches max
-// (Ikemen GO's front selection, fightscreen.go:640-655 and resolvePBKey,
-// 1025-1041). Ikemen GO starts every choice at key 0, so a From 0 variant
-// replaces base whatever the value, a negative one included.
-func Pick(base Element, variants []Variant, value, max float64) Element {
+// reaches is Ikemen GO's life, guard and stun test, ratio >= k/100 with k
+// and ratio in float32 (fightscreen.go:607, 614, 621, 651, 833, 1368, 1380,
+// 1643). Ikemen GO starts every choice at key 0, so a From 0 variant is
+// reached whatever the ratio.
+func reaches(ratio float32, from int) bool {
+	return from == 0 || ratio >= float32(from)/100
+}
+
+// Pick is the element a life, guard or stun bar shows at ratio (life over
+// max life, 1 when full): the variant with the highest From (a percentage)
+// the ratio reaches, else base (fightscreen.go:640-655). Max variants are
+// ignored: use PickPower for a power bar.
+func Pick(base Element, variants []Variant, ratio float32) Element {
 	picked := base
 	for _, v := range variants {
-		if v.Max {
-			continue
-		}
-		if v.From == 0 || value >= float64(v.From) {
+		if !v.Max && reaches(ratio, v.From) {
 			picked = v.Element
-		}
-	}
-	for _, v := range variants {
-		if v.Max && value >= max {
-			return v.Element
 		}
 	}
 	return picked
 }
 
-// PickText is the text shown at value (of max): Pick for texts. Ikemen GO
-// picks a life bar's value text this way (fightscreen.go:833-838), with the
-// life percentage as value.
-func PickText(base Text, variants []TextVariant, value, max float64) Text {
+// PickPoints is the element shown at points, an int amount (red life points,
+// as redLife - life): the variant with the highest From the points reach,
+// else base (k > rv && redVal >= k, fightscreen.go:632-641, int compare). A
+// From 0 variant replaces base whatever the points. Max variants are ignored.
+func PickPoints(base Element, variants []Variant, points int) Element {
 	picked := base
 	for _, v := range variants {
-		if v.Max {
-			continue
+		if !v.Max && (v.From == 0 || points >= v.From) {
+			picked = v.Element
 		}
-		if v.From == 0 || value >= float64(v.From) {
+	}
+	return picked
+}
+
+// PickPower is the element a power bar shows at power (of max): PickPoints,
+// but a Max variant once power reaches max (resolvePBKey,
+// fightscreen.go:1025-1041).
+func PickPower(base Element, variants []Variant, power, max int) Element {
+	for _, v := range variants {
+		if v.Max && power >= max {
+			return v.Element
+		}
+	}
+	return PickPoints(base, variants, power)
+}
+
+// PickText is the text shown at ratio: Pick for texts. Ikemen GO picks a
+// life bar's value text this way (fightscreen.go:833-838).
+func PickText(base Text, variants []TextVariant, ratio float32) Text {
+	picked := base
+	for _, v := range variants {
+		if !v.Max && reaches(ratio, v.From) {
 			picked = v.Text
 		}
 	}
+	return picked
+}
+
+// PickTextPoints is the text shown at points: PickPoints for texts.
+func PickTextPoints(base Text, variants []TextVariant, points int) Text {
+	picked := base
 	for _, v := range variants {
-		if v.Max && value >= max {
-			return v.Text
+		if !v.Max && (v.From == 0 || points >= v.From) {
+			picked = v.Text
 		}
 	}
 	return picked
@@ -314,29 +341,31 @@ type PlayerLife struct {
 	MidSteps  float32 // at least 1
 	// Red is the red life element (pN.red.*) and RedVariants its per-value
 	// elements (pN.redN.*). Their values are red life points, as
-	// redLife - life (fightscreen.go:775-797), not a percentage: pass that
-	// amount to Pick. An explicit red0 replaces Red.
+	// redLife - life (fightscreen.go:557, 632, 641, 777, 788), not a percentage: pass that
+	// amount to PickPoints. An explicit red0 replaces Red.
 	Red         Element
 	RedVariants []Variant
 	Shift, Warn Element
 	// WarnRange is warn.range: see WarnShown.
 	WarnRange [2]int
 	// Value is the value. text, "%d" by default, and ValueVariants the
-	// pN.valueN. texts, picked by PickText with the life percentage.
+	// pN.valueN. texts, picked by PickText with the life ratio (life over max
+	// life).
 	Value         Text
 	ValueVariants []TextVariant
 	// RedValue and RedValueVariants are the same for pN.red.value. and
-	// pN.red.valueN., picked with the red life points like Red.
+	// pN.red.valueN., picked by PickTextPoints with the red life points like Red.
 	RedValue         Text
 	RedValueVariants []TextVariant
 	ScaleFill        bool
 }
 
 // WarnShown reports whether Warn is drawn at life, a ratio from 0 to 1:
-// within WarnRange as percentages, upper bound first (fightscreen.go:854).
-func (l PlayerLife) WarnShown(life float64) bool {
-	upper := float64(l.WarnRange[0]) / 100
-	lower := float64(l.WarnRange[1]) / 100
+// within WarnRange as percentages, upper bound first, compared in float32
+// (fightscreen.go:854).
+func (l PlayerLife) WarnShown(life float32) bool {
+	upper := float32(l.WarnRange[0]) / 100
+	lower := float32(l.WarnRange[1]) / 100
 	return life <= upper && life >= lower
 }
 
@@ -345,8 +374,7 @@ type PowerBar struct {
 	Bar
 	Shift Element
 	// Counter is the counter. text, "%i" by default, and CounterVariants the
-	// pN.counterN. and pN.countermax. texts, picked by PickText with the
-	// power.
+	// pN.counterN. and pN.countermax. texts: see CounterText.
 	Counter         Text
 	CounterVariants []TextVariant
 	// Value is the value. text, "%d" by default, and ValueVariants its
@@ -359,6 +387,18 @@ type PowerBar struct {
 	ValueRounding   int
 	LevelBars       bool
 	ScaleFill       bool
+}
+
+// CounterText is the counter text shown at power (of max): the counter
+// variant resolvePBKey chooses (fightscreen.go:1225-1240), else Counter.
+func (p PowerBar) CounterText(power, max int) Text {
+	from, atMax := counterKey(p.CounterVariants, power, max)
+	for _, v := range p.CounterVariants {
+		if v.From == from && v.Max == atMax {
+			return v.Text
+		}
+	}
+	return p.Counter
 }
 
 // ValueText is the value text shown at power (of max). Ikemen GO chooses it

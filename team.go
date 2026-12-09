@@ -78,7 +78,7 @@ func (r reader) readTeamSection(t *TeamLayout, slots int, kind string, s iniSect
 // gaugeBar is readGuardBar and readStunBar (fightscreen.go:1302, :1577).
 func (r reader) gaugeBar(k iniKeys, pre string) GaugeBar {
 	g := GaugeBar{
-		Bar:   r.withVariants(r.bar(k, pre), k, pre, false),
+		Bar:   withVariants(r.bar(k, pre), k, pre, r.floatVariants),
 		Shift: r.element(k, pre+"shift.", 0),
 		Warn:  r.element(k, pre+"warn.", 0),
 		Value: text(k, pre+"value.", "%d", 0, 0),

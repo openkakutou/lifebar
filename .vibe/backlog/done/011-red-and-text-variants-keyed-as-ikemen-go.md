@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 ---
 # Red life and text variants keyed as Ikemen GO
 
@@ -16,7 +16,10 @@ Found by the review of backlog 010 (2026-12-09), checked against fightscreen.go 
 🔒 MUST: Ikemen GO behaviour (roadmap decision `038`).
 
 ## Acceptance Criteria
-- [ ] Red variants follow `readMultipleValues`: tests on a leading zero, two spellings of one number, and a key with 3 digit runs
-- [ ] Value texts are read from the re-spelled key, as `readMultipleFSText` does, with a test on a leading zero
-- [ ] A power max text read from several keys gives one Max variant
-- [ ] A test parses three value variants out of order and checks the order and the text picked
+- [x] Red variants follow `readMultipleValues`: tests on a leading zero, two spellings of one number, and a key with 3 digit runs
+- [x] Value texts are read from the re-spelled key, as `readMultipleFSText` does, with a test on a leading zero
+- [x] A power max text read from several keys gives one Max variant
+- [x] A test parses three value variants out of order and checks the order and the text picked
+
+## Done
+2026-12-09: red, value-text and power keys follow readMultipleValues, readMultipleFSText and readPBKeys; power elements and texts now share one readPBKeys reader (two spellings of a number gave two element variants). On the real corpus the only change is one max counter text instead of five duplicates (Sega vs Capcom S1).

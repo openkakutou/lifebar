@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
 ### Changed
 - Life, guard and stun elements and value texts are now chosen from the life ratio (life over max life), computed as Ikemen GO does. Power bars, red life and the power counter text each have their own choice, made on whole points.
 

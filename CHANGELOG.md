@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Red life elements, value texts and power bar elements and texts are now read from the keys Ikemen GO reads them from. A number written with a leading zero (`p1.red050`, `p1.value050`) is read from its plain spelling, two spellings of one number make one variant, a value text key holding several numbers is keyed by its last one, and a power bar gets a single max text and one element per number, whatever its spelling.
+
 ## [0.7.0] - 2026-12-09
 
 ### Changed

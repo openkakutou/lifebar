@@ -1268,3 +1268,134 @@ func TestParse_AVariantKeyWithThreeDigitRunsIsIgnored(t *testing.T) {
 		t.Errorf("FrontVariants = %+v, want only front40", got)
 	}
 }
+
+// fightscreen.go:358-375: a red key counts when its digit runs number exactly
+// two (the player's included); the value is the second run, and the element
+// is read from the value written without leading zeros.
+func TestLoad_ReadsRedVariantsFromTheKeyOfTheirValue(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.red050.spr = 3,1\n" +
+		"p1.red50.spr = 3,2\n" +
+		"p1.red10.spr = 3,3\n" +
+		"p1.red010.spr = 3,4\n" +
+		"p1.red20.5.spr = 3,5\n")
+	variants := lb.Life[0].RedVariants
+	if len(variants) != 2 {
+		t.Fatalf("RedVariants = %+v, want only 10 and 50", variants)
+	}
+	if variants[0].From != 10 || variants[1].From != 50 {
+		t.Errorf("RedVariants From = %d %d, want 10 50", variants[0].From, variants[1].From)
+	}
+	if got := variants[1].Element.Sprite; got != (SpriteRef{3, 2}) {
+		t.Errorf("variant 50 sprite = %v, want 3,2 read from red50 rather than red050", got)
+	}
+	if got := variants[0].Element.Sprite; got != (SpriteRef{3, 3}) {
+		t.Errorf("variant 10 sprite = %v, want 3,3 read from red10", got)
+	}
+}
+
+// fightscreen.go:399-415: a value text is keyed by the last digit run of its
+// key and read from the value written without leading zeros.
+func TestLoad_ReadsValueTextVariantsFromTheKeyOfTheirValue(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.value050.text = \"zero-padded\"\n" +
+		"p1.value50.text = \"plain\"\n" +
+		"p1.red.value070.text = \"red zero-padded\"\n" +
+		"p1.red.value70.text = \"red plain\"\n")
+	p1 := lb.Life[0]
+	if len(p1.ValueVariants) != 1 || p1.ValueVariants[0].From != 50 || p1.ValueVariants[0].Text.Text != "plain" {
+		t.Errorf("ValueVariants = %+v, want one from 50 reading value50", p1.ValueVariants)
+	}
+	if len(p1.RedValueVariants) != 1 || p1.RedValueVariants[0].From != 70 || p1.RedValueVariants[0].Text.Text != "red plain" {
+		t.Errorf("RedValueVariants = %+v, want one from 70 reading red.value70", p1.RedValueVariants)
+	}
+}
+
+func TestLoad_SortsValueTextVariantsAndPicksTheHighestReached(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.value.text = \"base\"\n" +
+		"p1.value60.text = \"sixty\"\n" +
+		"p1.value10.text = \"ten\"\n" +
+		"p1.value30.text = \"thirty\"\n")
+	p1 := lb.Life[0]
+	var froms []int
+	for _, v := range p1.ValueVariants {
+		froms = append(froms, v.From)
+	}
+	if !reflect.DeepEqual(froms, []int{10, 30, 60}) {
+		t.Fatalf("ValueVariants From = %v, want 10 30 60", froms)
+	}
+	for ratio, want := range map[float32]string{0.05: "base", 0.35: "thirty", 0.30: "thirty", 0.60: "sixty"} {
+		if got := PickText(p1.Value, p1.ValueVariants, ratio).Text; got != want {
+			t.Errorf("ratio %v: %q, want %q", ratio, got, want)
+		}
+	}
+}
+
+// fightscreen.go:911-935: readPBKeys keeps a single max entry.
+func TestLoad_ReadsOneMaxVariantWhateverTheKeysOfItsText(t *testing.T) {
+	lb, _ := Parse("[Powerbar]\n" +
+		"p1.countermax.font = 1\n" +
+		"p1.countermax.text = \"M\"\n")
+	variants := lb.Power[0].CounterVariants
+	if len(variants) != 1 || !variants[0].Max {
+		t.Fatalf("CounterVariants = %+v, want exactly one max", variants)
+	}
+}
+
+// readPBKeys (fightscreen.go:911-935) keeps one key per integer; of two
+// spellings the first in sorted key order stands in for Ikemen GO's map order.
+func TestLoad_ReadsOnePowerElementVariantForTwoSpellingsOfANumber(t *testing.T) {
+	lb, _ := Parse("[Powerbar]\n" +
+		"p1.front5.spr = 1,5\n" +
+		"p1.front05.spr = 1,6\n")
+	got := lb.Power[0].FrontVariants
+	if len(got) != 1 || got[0].From != 5 || got[0].Element.Sprite != (SpriteRef{1, 6}) {
+		t.Errorf("FrontVariants = %+v, want one from 5 reading front05 (first in key order)", got)
+	}
+}
+
+// IsNumeric is ParseFloat and Atoi reads the leading digits: front1e2 is a
+// variant from 1.
+func TestLoad_ReadsAPowerElementKeyThatParsesAsAFloat(t *testing.T) {
+	lb, _ := Parse("[Powerbar]\n" +
+		"p1.front1e2.spr = 1,9\n")
+	got := lb.Power[0].FrontVariants
+	if len(got) != 1 || got[0].From != 1 || got[0].Element.Sprite != (SpriteRef{1, 9}) {
+		t.Errorf("FrontVariants = %+v, want one from 1 reading front1e2", got)
+	}
+}
+
+// fightscreen.go:406-407: a value text takes the last digit run of its key.
+func TestLoad_ValueTextWithThreeDigitRunsIsKeyedByTheLastRun(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.value20.5.text = \"x\"\n" +
+		"p2.value20.5.text = \"x\"\n" +
+		"p2.value5.text = \"five\"\n")
+	p1 := lb.Life[0].ValueVariants
+	if len(p1) != 1 || p1[0].From != 5 || p1[0].Text.Text != "%d" {
+		t.Errorf("p1 ValueVariants = %+v, want one from 5 with the default text", p1)
+	}
+	p2 := lb.Life[1].ValueVariants
+	if len(p2) != 1 || p2[0].From != 5 || p2[0].Text.Text != "five" {
+		t.Errorf("p2 ValueVariants = %+v, want one from 5 reading value5", p2)
+	}
+}
+
+func TestLoad_ZeroPaddedRedVariantAloneKeepsTheDefaultElement(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.red050.spr = 3,1\n")
+	got := lb.Life[0].RedVariants
+	if len(got) != 1 || got[0].From != 50 || got[0].Element.HasSprite {
+		t.Errorf("RedVariants = %+v, want one keyed 50 with an empty element", got)
+	}
+}
+
+func TestLoad_ZeroPaddedValueTextAloneKeepsTheDefaultText(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.value050.text = \"zero-padded\"\n")
+	got := lb.Life[0].ValueVariants
+	if len(got) != 1 || got[0].From != 50 || got[0].Text.Text != "%d" {
+		t.Errorf("ValueVariants = %+v, want one from 50 with the default text", got)
+	}
+}

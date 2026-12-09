@@ -2,6 +2,7 @@ package lifebar
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -491,29 +492,38 @@ func (r reader) bar(k iniKeys, pre string) Bar {
 	return b
 }
 
+// keyDigitRuns is, for every key starting with pre+name+digits+".", the digit
+// runs of the whole key, the player number's included: the shared first step
+// of Ikemen GO's readMultipleValues, readMultipleValuesF and
+// readMultipleFSText (fightscreen.go:358-415).
+func keyDigitRuns(k iniKeys, pre, name string) [][]string {
+	start := regexp.MustCompile("^" + regexp.QuoteMeta(pre+name) + "[0-9]+\\.")
+	digits := regexp.MustCompile("[0-9]+")
+	var out [][]string
+	for key := range k {
+		if start.MatchString(key) {
+			out = append(out, digits.FindAllString(key, -1))
+		}
+	}
+	return out
+}
+
 // floatVariants reads the per-value elements of a life, guard or stun bar as
-// readMultipleValuesF does (fightscreen.go:378-396): a key counts when it
-// starts with pre+name+digits+"."; only if all its digit runs (the player
-// number's included) number exactly 2, the second one is the value v. The
+// readMultipleValuesF does (fightscreen.go:378-396): a key counts only if its
+// digit runs number exactly 2, the second one being the value v. The
 // variant is keyed float32(v), the first key found per key wins, and its
 // element is read from pre+name+v+".": p1.bg150.* is keyed 150 and read from
 // p1.bg1150., p1.front050.* is keyed 50 and read from p1.front50..
-// shortcut: From is int(v), imprecise beyond 2^24 (float32 key), never in a
-// real file.
+// shortcut: From is int(v), imprecise beyond 2^24 (float32 key), and a run of
+// ~309 digits overflows to +Inf as Ikemen GO's Atof does, never in a real file.
 func (r reader) floatVariants(k iniKeys, pre, name string) []Variant {
-	start := regexp.MustCompile("^" + regexp.QuoteMeta(pre+name) + "[0-9]+\\.")
-	digits := regexp.MustCompile("[0-9]+")
 	seen := map[float32]bool{}
 	var out []Variant
-	for key := range k {
-		if !start.MatchString(key) {
-			continue
-		}
-		runs := digits.FindAllString(key, -1)
+	for _, runs := range keyDigitRuns(k, pre, name) {
 		if len(runs) != 2 {
 			continue
 		}
-		v, _ := strconv.ParseFloat(runs[1], 64) // a digit run always parses
+		v, _ := strconv.ParseFloat(runs[1], 64)
 		key := float32(v)
 		if seen[key] {
 			continue
@@ -527,41 +537,23 @@ func (r reader) floatVariants(k iniKeys, pre, name string) []Variant {
 	return out
 }
 
-// intVariants reads the per-value elements pre+name+N.* (and, withMax,
-// pre+name+max.*) of a bar (readPBKeys, fightscreen.go:911-935), in rising
-// order. Red life elements use it too, with withMax false: they are read by
-// readMultipleValues (fightscreen.go:350-375), not floatVariants.
-func (r reader) intVariants(k iniKeys, pre, name string, withMax bool) []Variant {
-	seen := map[string]bool{}
-	maxKey, hasMax := "", false
-	if withMax {
-		maxKey, hasMax = maxSuffix(k, pre, name)
-	}
+// redVariants reads the per-value red life elements as readMultipleValues
+// does (fightscreen.go:358-375): floatVariants' rule, with an integer value:
+// p1.red050.* is keyed 50 and read from p1.red50..
+func (r reader) redVariants(k iniKeys, pre string) []Variant {
+	seen := map[int]bool{}
 	var out []Variant
-	for key := range k {
-		rest, ok := strings.CutPrefix(key, pre+name)
-		if !ok {
+	for _, runs := range keyDigitRuns(k, pre, "red") {
+		if len(runs) != 2 {
 			continue
 		}
-		dot := strings.IndexByte(rest, '.')
-		if dot <= 0 || seen[rest[:dot]] {
+		v := atoi(runs[1])
+		if seen[v] {
 			continue
 		}
-		suffix := rest[:dot]
-		v := Variant{Element: r.element(k, pre+name+suffix+".", 0)}
-		if hasMax && suffix == maxKey {
-			v.Max = true
-			seen[suffix] = true
-			out = append(out, v)
-			continue
-		}
-		n, err := strconv.Atoi(suffix)
-		if err != nil || n < 0 {
-			continue
-		}
-		v.From = n
-		seen[suffix] = true
-		out = append(out, v)
+		seen[v] = true
+		element := r.element(k, pre+"red"+strconv.Itoa(v)+".", 0)
+		out = append(out, Variant{From: v, Element: element})
 	}
 	slices.SortFunc(out, func(a, b Variant) int { return a.From - b.From })
 	return out
@@ -576,9 +568,15 @@ func withVariants(b Bar, k iniKeys, pre string, read func(iniKeys, string, strin
 	return b
 }
 
-// powerVariants reads a power bar's per-value elements, with their max form.
+// powerVariants reads a power bar's per-value elements pre+name+N.* and its
+// max form pre+name+max.* (powerKeys), in rising order, the max one first.
 func (r reader) powerVariants(k iniKeys, pre, name string) []Variant {
-	return r.intVariants(k, pre, name, true)
+	var out []Variant
+	for _, key := range powerKeys(k, pre, name) {
+		element := r.element(k, pre+name+key.suffix+".", 0)
+		out = append(out, Variant{From: key.from, Max: key.max, Element: element})
+	}
+	return out
 }
 
 func (r reader) playerLife(k iniKeys, pre string) PlayerLife {
@@ -590,7 +588,7 @@ func (r reader) playerLife(k iniKeys, pre string) PlayerLife {
 	k.floats("mid.steps", &l.MidSteps)
 	l.MidSteps = max(1, l.MidSteps)
 	l.Red = r.element(k, pre+"red.", 0)
-	l.RedVariants = r.intVariants(k, pre, "red", false)
+	l.RedVariants = r.redVariants(k, pre)
 	l.Shift = r.element(k, pre+"shift.", 0)
 	l.Warn = r.element(k, pre+"warn.", 0)
 	k.ints(pre+"warn.range", &l.WarnRange[0], &l.WarnRange[1])
@@ -624,51 +622,26 @@ func (r reader) powerBar(k iniKeys, pre string) PowerBar {
 	return p
 }
 
-// maxSuffix is the suffix of the max key of a power bar's pre+name keys: the
-// key stored at -1 by readPBKeys (fightscreen.go:911-935), which is "max" or
-// a number that reads as -1. A "max" spelling wins over a number; between
-// numbers the first in key order does.
-func maxSuffix(k iniKeys, pre, name string) (suffix string, ok bool) {
-	keys := make([]string, 0, len(k))
-	for key := range k {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	for _, key := range keys {
-		rest, found := strings.CutPrefix(key, pre+name)
-		if !found {
-			continue
-		}
-		candidate, _, hasDot := strings.Cut(rest, ".")
-		if !hasDot || candidate == "" {
-			continue
-		}
-		if candidate == "max" {
-			return candidate, true
-		}
-		_, err := strconv.ParseFloat(strings.TrimSpace(candidate), 64)
-		if !ok && err == nil && atoi(candidate) == -1 {
-			suffix, ok = candidate, true
-		}
-	}
-	return suffix, ok
+// powerKey is a key of a power bar's pre+name keys: its spelling, and either
+// the max form or the integer it is keyed by.
+type powerKey struct {
+	suffix string
+	max    bool
+	from   int
 }
 
-// powerTextVariants reads the per-value texts pre+name+N.* and pre+name+max.*
-// of a power bar (readPBKeys, fightscreen.go:911-935), in rising order
-// of From (the max text, From 0, sorts first). The suffix is a number as Go's ParseFloat reads it, kept as
-// its integer part. Of two spellings of a number the first in key order wins
-// (Ikemen GO's depends on its map order).
-func powerTextVariants(k iniKeys, pre, name, fallback string) []TextVariant {
-	keys := make([]string, 0, len(k))
-	for key := range k {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	maxKey, hasMax := maxSuffix(k, pre, name)
-	seen := map[int]bool{}
-	var out []TextVariant
-	for _, key := range keys {
+// powerKeys is readPBKeys (fightscreen.go:911-935), shared by the power bar's
+// elements and texts: for each key pre+name+suffix+"." (suffix not empty), a
+// "max" suffix is the max key, and a suffix IsNumeric (ParseFloat) is keyed by
+// its integer value (atoi), the one stored at -1 being the max key too. A
+// "max" spelling wins over a number; of several spellings of one key the
+// first in sorted key order wins (Ikemen GO's depends on its map order).
+// Keys below -1 are dropped. The result is the max key if any, then the
+// others in rising order.
+func powerKeys(k iniKeys, pre, name string) []powerKey {
+	maxKey, hasMax, maxIsWord := "", false, false
+	spellings := map[int]string{}
+	for _, key := range slices.Sorted(maps.Keys(k)) {
 		rest, ok := strings.CutPrefix(key, pre+name)
 		if !ok {
 			continue
@@ -677,22 +650,43 @@ func powerTextVariants(k iniKeys, pre, name, fallback string) []TextVariant {
 		if !found || suffix == "" {
 			continue
 		}
-		textPrefix := pre + name + suffix + "."
-		if hasMax && suffix == maxKey {
-			out = append(out, TextVariant{Max: true, Text: text(k, textPrefix, fallback, 0, 0)})
+		if strings.EqualFold(suffix, "max") {
+			if !maxIsWord {
+				maxKey, hasMax, maxIsWord = suffix, true, true
+			}
 			continue
 		}
 		if _, err := strconv.ParseFloat(strings.TrimSpace(suffix), 64); err != nil {
 			continue
 		}
 		n := atoi(suffix)
-		if n < 0 || seen[n] {
+		if n == -1 && !hasMax {
+			maxKey, hasMax = suffix, true
 			continue
 		}
-		seen[n] = true
-		out = append(out, TextVariant{From: n, Text: text(k, textPrefix, fallback, 0, 0)})
+		_, taken := spellings[n]
+		if n >= 0 && !taken {
+			spellings[n] = suffix
+		}
 	}
-	slices.SortStableFunc(out, func(a, b TextVariant) int { return a.From - b.From })
+	var out []powerKey
+	if hasMax {
+		out = append(out, powerKey{suffix: maxKey, max: true})
+	}
+	for _, n := range slices.Sorted(maps.Keys(spellings)) {
+		out = append(out, powerKey{suffix: spellings[n], from: n})
+	}
+	return out
+}
+
+// powerTextVariants reads the per-value texts pre+name+N.* and pre+name+max.*
+// of a power bar (powerKeys), in rising order of From, the max text first.
+func powerTextVariants(k iniKeys, pre, name, fallback string) []TextVariant {
+	var out []TextVariant
+	for _, key := range powerKeys(k, pre, name) {
+		t := text(k, pre+name+key.suffix+".", fallback, 0, 0)
+		out = append(out, TextVariant{From: key.from, Max: key.max, Text: t})
+	}
 	return out
 }
 

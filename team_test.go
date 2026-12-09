@@ -253,3 +253,31 @@ func TestParse_GuardAndStunVariantsAreKeyedAsIkemenGO(t *testing.T) {
 		t.Errorf("stun FrontVariants = %+v, want only front30", s.FrontVariants)
 	}
 }
+
+// fightscreen.go:399-415: the guard value text is read from the value written
+// without leading zeros.
+func TestParse_ReadsGuardValueVariantsFromTheKeyOfTheirValue(t *testing.T) {
+	lb, _ := Parse("[Guardbar]\n" +
+		"p1.value050.text = \"zero-padded\"\n" +
+		"p1.value50.text = \"plain\"\n")
+	variants := lb.Guard[0].ValueVariants
+	if len(variants) != 1 || variants[0].From != 50 || variants[0].Text.Text != "plain" {
+		t.Errorf("ValueVariants = %+v, want one from 50 reading value50", variants)
+	}
+}
+
+// fightscreen.go:406-407: the last digit run keys a value text.
+func TestParse_GuardValueTextWithThreeDigitRunsIsKeyedByTheLastRun(t *testing.T) {
+	lb, _ := Parse("[Guardbar]\n" +
+		"p1.value20.5.text = \"x\"\n" +
+		"p2.value20.5.text = \"x\"\n" +
+		"p2.value5.text = \"five\"\n")
+	p1 := lb.Guard[0].ValueVariants
+	if len(p1) != 1 || p1[0].From != 5 || p1[0].Text.Text != "%d" {
+		t.Errorf("p1 ValueVariants = %+v, want one from 5 with the default text", p1)
+	}
+	p2 := lb.Guard[1].ValueVariants
+	if len(p2) != 1 || p2[0].From != 5 || p2[0].Text.Text != "five" {
+		t.Errorf("p2 ValueVariants = %+v, want one from 5 reading value5", p2)
+	}
+}

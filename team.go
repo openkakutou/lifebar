@@ -90,24 +90,23 @@ func (r reader) gaugeBar(k iniKeys, pre string) GaugeBar {
 	return g
 }
 
-// textVariants reads the per-value texts pre+name+N.* (readMultipleFSText,
-// fightscreen.go:399-415), in rising order. A variant 0 is the one shown
-// below every other, in place of the base text.
+// textVariants reads the per-value texts pre+name+N.* as readMultipleFSText
+// does (fightscreen.go:399-415), in rising order: the value is the last digit
+// run of the key, the first key found per value wins, and the text is read
+// from pre+name+value+".": p1.value050.* is keyed 50 and read from
+// p1.value50.. A variant 0 is the one shown below every other, in place of
+// the base text.
 func textVariants(k iniKeys, pre, name, fallback string) []TextVariant {
 	seen := map[int]bool{}
 	var out []TextVariant
-	for key := range k {
-		rest, ok := strings.CutPrefix(key, pre+name)
-		if !ok {
-			continue
-		}
-		suffix, _, found := strings.Cut(rest, ".")
-		n, err := strconv.Atoi(suffix)
-		if !found || err != nil || n < 0 || seen[n] {
+	for _, runs := range keyDigitRuns(k, pre, name) {
+		n := atoi(runs[len(runs)-1])
+		if seen[n] {
 			continue
 		}
 		seen[n] = true
-		out = append(out, TextVariant{From: n, Text: text(k, pre+name+suffix+".", fallback, 0, 0)})
+		textPrefix := pre + name + strconv.Itoa(n) + "."
+		out = append(out, TextVariant{From: n, Text: text(k, textPrefix, fallback, 0, 0)})
 	}
 	slices.SortFunc(out, func(a, b TextVariant) int { return a.From - b.From })
 	return out

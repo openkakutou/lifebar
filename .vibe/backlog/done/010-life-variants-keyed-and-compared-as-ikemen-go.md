@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 ---
 # Life bar variants keyed and compared as Ikemen GO
 
@@ -11,5 +11,8 @@ Found by the audit of 2026-11-21 (medium, to re-check against fightscreen.go). I
 🔒 MUST: Ikemen GO behaviour (roadmap decision `038`).
 
 ## Acceptance Criteria
-- [ ] Life variant keys are read as `readMultipleValuesF` reads them, with a test on `bg1` and `bg2` keys
-- [ ] A life exactly on a threshold picks the same variant as Ikemen GO; `game`'s caller passes what `Pick` needs
+- [x] Life variant keys are read as `readMultipleValuesF` reads them, with a test on `bg1` and `bg2` keys
+- [x] A life exactly on a threshold picks the same variant as Ikemen GO; `game`'s caller passes what `Pick` needs
+
+## Done
+2026-12-09 - variant keys follow readMultipleValuesF (floatVariants); Pick, PickText and WarnShown compare the float32 life ratio; PickPoints, PickTextPoints, PickPower and PowerBar.CounterText cover whole-point choices. game passes the life ratio at its bump to this release.

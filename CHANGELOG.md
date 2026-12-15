@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Web apps can now use the library through its WebAssembly module, published with each release: read a lifebar with its warnings, place its elements on screen, work out how full each bar is drawn, pick the team layout, and step the life bar's trailing red part tick by tick, as Ikemen GO does. Invalid input gets an error message instead of breaking the page, and a release is not published when the module fails its smoke test.
+
 ## [0.7.1] - 2026-12-09
 
 ### Fixed

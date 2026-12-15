@@ -1,5 +1,7 @@
 package lifebar
 
+import "encoding/json"
+
 // Meter is the fill state of a life bar, stepped once per tick (Ikemen GO's
 // toplife, midlife, midlifeMin, oldlife, mlifetime and gethit, all
 // LifeBar fields, fightscreen.go:448-465). Top is the front fill and Mid the
@@ -17,13 +19,13 @@ type Meter struct {
 // LifeTick is what a bar sees of its fighter on one tick.
 type LifeTick struct {
 	// Life is the fighter's life over its maximum, 0..1.
-	Life float32
+	Life float32 `json:"life"`
 	// GetHit is Ikemen GO's getHit: the fighter has received hits or is in
 	// a hit state.
-	GetHit bool
+	GetHit bool `json:"getHit"`
 	// HasMid reports whether the bar's mid element has frames; without
 	// them the trailing fill follows the front one at once.
-	HasMid bool
+	HasMid bool `json:"hasMid"`
 }
 
 // NewMeter is the state of a bar at the start of a round, as newLifeBar
@@ -76,4 +78,30 @@ func (m *Meter) startDelay(delay int) {
 	m.delay = delay
 	m.Mid = m.old
 	m.midMin = m.old
+}
+
+// meterWire is the JSON form of a Meter: its whole state, so a caller can
+// hold it between ticks and hand it back (see the WASM entrypoint).
+type meterWire struct {
+	Top    float32 `json:"top"`
+	Mid    float32 `json:"mid"`
+	Old    float32 `json:"old"`
+	MidMin float32 `json:"midMin"`
+	Delay  int     `json:"delay"`
+	WasHit bool    `json:"wasHit"`
+}
+
+// MarshalJSON encodes the whole state, float32 values exactly.
+func (m Meter) MarshalJSON() ([]byte, error) {
+	return json.Marshal(meterWire{m.Top, m.Mid, m.old, m.midMin, m.delay, m.wasHit})
+}
+
+// UnmarshalJSON restores a state encoded by MarshalJSON.
+func (m *Meter) UnmarshalJSON(data []byte) error {
+	var w meterWire
+	if err := json.Unmarshal(data, &w); err != nil {
+		return err
+	}
+	*m = Meter{Top: w.Top, Mid: w.Mid, old: w.Old, midMin: w.MidMin, delay: w.Delay, wasHit: w.WasHit}
+	return nil
 }

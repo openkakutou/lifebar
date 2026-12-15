@@ -1,6 +1,7 @@
 package lifebar
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 )
@@ -132,5 +133,48 @@ func TestMeterStep_DecaysTheTrailAfterAHitlessDropAndRestartsOnALaterHit(t *test
 		if w, ok := want[tick]; ok {
 			expectMeter(t, tick, m, w[0], w[1])
 		}
+	}
+}
+
+func TestMeterJSON_RoundTripKeepsEveryStepExact(t *testing.T) {
+	p := lifeFrom(t, "[Lifebar]\nmid.delay = 5\n")
+	direct, viaJSON := NewMeter(), NewMeter()
+	for tick := range 200 {
+		life := float32(1) - float32(tick%50)/70
+		tk := LifeTick{Life: life, GetHit: tick%17 == 3 || tick%17 == 4, HasMid: true}
+		direct.Step(p, tk)
+		data, err := json.Marshal(viaJSON)
+		if err != nil {
+			t.Fatalf("tick %d: marshal: %v", tick, err)
+		}
+		viaJSON = Meter{}
+		if err := json.Unmarshal(data, &viaJSON); err != nil {
+			t.Fatalf("tick %d: unmarshal %s: %v", tick, data, err)
+		}
+		viaJSON.Step(p, tk)
+		if viaJSON != direct {
+			t.Fatalf("tick %d: via JSON %+v, direct %+v", tick, viaJSON, direct)
+		}
+	}
+}
+
+func TestMeterJSON_ExposesTopAndMid(t *testing.T) {
+	data, err := json.Marshal(Meter{Top: 0.75, Mid: 0.5, old: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["top"] != 0.75 || got["mid"] != 0.5 {
+		t.Errorf("state %s, want top 0.75 and mid 0.5", data)
+	}
+}
+
+func TestMeterJSON_RejectsMalformedState(t *testing.T) {
+	var m Meter
+	if err := json.Unmarshal([]byte(`{"top":"high"}`), &m); err == nil {
+		t.Error("a string top was accepted")
 	}
 }

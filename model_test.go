@@ -1,6 +1,11 @@
 package lifebar
 
-import "testing"
+import (
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+)
 
 func textAt(s string) Text { return Text{Text: s} }
 
@@ -241,5 +246,47 @@ func TestPickText_ReachesAThresholdTheLifeIsExactlyOn(t *testing.T) {
 	variants := []TextVariant{{From: 29, Text: textAt("t29")}}
 	if got := PickText(textAt("base"), variants, float32(290)/float32(1000)).Text; got != "t29" {
 		t.Errorf("290 of 1000: %q, want t29", got)
+	}
+}
+
+var camelCase = regexp.MustCompile(`^[a-z][A-Za-z0-9]*$`)
+
+// jsonTagProblems lists the exported, non-embedded fields of t and of the
+// struct types below it that have no camelCase json tag.
+func jsonTagProblems(t reflect.Type, path string, seen map[reflect.Type]bool) []string {
+	for t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map || t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct || seen[t] || t.PkgPath() != reflect.TypeOf(Lifebar{}).PkgPath() {
+		return nil
+	}
+	seen[t] = true
+	var problems []string
+	for i := range t.NumField() {
+		f := t.Field(i)
+		where := path + "." + f.Name
+		if f.Anonymous {
+			problems = append(problems, jsonTagProblems(f.Type, where, seen)...)
+			continue
+		}
+		if !f.IsExported() {
+			continue
+		}
+		name := strings.Split(f.Tag.Get("json"), ",")[0]
+		if !camelCase.MatchString(name) {
+			problems = append(problems, where+` json tag "`+name+`"`)
+		}
+		problems = append(problems, jsonTagProblems(f.Type, where, seen)...)
+	}
+	return problems
+}
+
+func TestJSONTags_EveryExportedFieldCrossingTheBoundaryIsCamelCase(t *testing.T) {
+	seen := map[reflect.Type]bool{}
+	for _, v := range []any{Lifebar{}, Warning{}, Rect{}, SpriteBox{}, Placement{}, LifeTick{}} {
+		typ := reflect.TypeOf(v)
+		for _, p := range jsonTagProblems(typ, typ.Name(), seen) {
+			t.Error(p)
+		}
 	}
 }

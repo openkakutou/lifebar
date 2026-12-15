@@ -45,9 +45,8 @@ jobs:
         with:
           node-version: '22'
 
-      # The WASM entrypoint and its smoke test arrive with backlog item 007; until
-      # cmd/wasm exists, the WASM steps below are skipped and a tag only
-      # publishes the Go module.
+      # The WASM steps below run only while cmd/wasm exists; without it a tag
+      # only publishes the Go module.
       # Gate publishing on a real smoke test of the exact just-built
       # lifebar.wasm bytes, not just a successful native build/test/vet — a
       # broken WASM artifact (e.g. a panic-recovery regression at the JS

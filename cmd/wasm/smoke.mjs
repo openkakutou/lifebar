@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// smoke.mjs is a Node.js verification harness for the WASM entrypoint built
+// from this directory (see main.go): it loads the module the way a browser
+// consumer would, calls the exposed global functions and reads back the
+// results, without a browser. It is not part of `go test`, since syscall/js
+// glue cannot run under the plain Go toolchain, and it gates the release:
+// it exits non-zero when any assertion fails. The expected values are the
+// ones the Go suite pins (layout_test.go, meter_test.go).
+//
+// Usage: node cmd/wasm/smoke.mjs [path/to/lifebar.wasm]
+// (defaults to ./lifebar.wasm, relative to the repo root)
+
+import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const wasmPath = path.resolve(process.argv[2] || path.join(repoRoot, "lifebar.wasm"));
+
+const goroot = execSync("go env GOROOT").toString().trim();
+await import(`file://${path.join(goroot, "lib", "wasm", "wasm_exec.js")}`);
+
+const go = new globalThis.Go();
+const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), go.importObject);
+go.run(instance); // does not return: keeps the Go runtime (and its registered functions) alive
+
+const lifebarApi = globalThis.OpenKakutouLifebar;
+
+function assert(condition, message) {
+	if (!condition) {
+		console.error(`FAIL: ${message}`);
+		process.exitCode = 1;
+	} else {
+		console.log(`ok - ${message}`);
+	}
+}
+
+function assertEqual(actual, expected, message) {
+	const matches = JSON.stringify(actual) === JSON.stringify(expected);
+	if (!matches) {
+		console.error(`FAIL: ${message}: got ${JSON.stringify(actual)}, want ${JSON.stringify(expected)}`);
+		process.exitCode = 1;
+	} else {
+		console.log(`ok - ${message}`);
+	}
+}
+
+function assertError(result, field, message) {
+	assert(result[field] === null, `${message}: ${field} is null`);
+	assert(typeof result.error === "string" && result.error.length > 0, `${message}: error is a non-empty string (got: ${result.error})`);
+}
+
+const defBytes = new Uint8Array(readFileSync(path.join(repoRoot, "testdata", "ikemen-default-fight.def")));
+
+// --- load ---
+const loaded = lifebarApi.load(defBytes);
+assert(loaded.error === null, `load: nominal reports no error (got: ${loaded.error})`);
+const lifebar = JSON.parse(loaded.lifebar);
+assertEqual(lifebar.localcoord, [1280, 720], "load: the default fight.def is 1280x720");
+assert(Array.isArray(JSON.parse(loaded.warnings)), "load: warnings is a JSON array");
+
+// One section Ikemen GO's loader skips yields one warning (parse_test.go
+// TestParse_WarnsOnlyOnSectionsIkemenIgnores: [Foo] on line 3).
+const warned = lifebarApi.load(new TextEncoder().encode("[Info]\n\n[Foo]\n"));
+assert(warned.error === null, `load: a skipped section reports no error (got: ${warned.error})`);
+assertEqual(JSON.parse(warned.warnings), [{ section: "Foo", line: 3, reason: "" }], "load: the skipped section is one warning");
+
+// A number JSON cannot carry (1e39 overflows to +Inf) is reported, not thrown.
+const infinite = lifebarApi.load(new TextEncoder().encode("[Lifebar]\nmid.mult = 1e39\n"));
+assertError(infinite, "lifebar", "load: infinite number");
+assert(infinite.warnings === null, "load: infinite number: warnings is null");
+assert(/infinite or not a number/.test(infinite.error), `load: infinite number: error says so (got: ${infinite.error})`);
+assert(lifebarApi.load(defBytes).error === null, "load: module still works after an infinite number");
+
+assertError(lifebarApi.load(), "lifebar", "load: missing argument");
+assert(lifebarApi.load().warnings === null, "load: missing argument: warnings is null");
+assert(lifebarApi.load(defBytes).error === null, "load: module still works after an error");
+
+// --- place: layout_test.go TestPlace_UsesAxisOffsetAndFrameShift ---
+const placeRequest = {
+	localcoord: [640, 480],
+	doubleRes: false,
+	game: [320, 240],
+	pixels: [320, 240],
+	element: { layout: { offset: [10, 4], facing: 1, vFacing: 1, scale: [1, 1] } },
+	frame: { x: 2, y: 1 },
+	sprite: { axis: [3, 5], size: [20, 8] },
+	pos: [100, 0],
+};
+const placed = lifebarApi.place(JSON.stringify([placeRequest]));
+assert(placed.error === null, `place: nominal reports no error (got: ${placed.error})`);
+assertEqual(JSON.parse(placed.placements), [{ x: 54.5, y: 0, w: 10, h: 4, flipX: false, flipY: false }], "place: placement");
+assertError(lifebarApi.place("not json"), "placements", "place: malformed JSON");
+assertError(lifebarApi.place(), "placements", "place: missing argument");
+
+// --- clips: layout_test.go TestClips_AscendingTrailStartsAfterFront ---
+const clipsRequest = {
+	localcoord: [320, 240],
+	doubleRes: false,
+	game: [320, 240],
+	pixels: [320, 240],
+	bar: { rangeX: [0, 99] },
+	top: 0.5,
+	mid: 0.8,
+};
+const clipped = lifebarApi.clips(JSON.stringify([clipsRequest]));
+assert(clipped.error === null, `clips: nominal reports no error (got: ${clipped.error})`);
+assertEqual(
+	JSON.parse(clipped.clips),
+	[{ front: { x: 0, y: 0, w: 50, h: 240 }, trail: { x: 50, y: 0, w: 30, h: 240 } }],
+	"clips: front and trail",
+);
+assertError(lifebarApi.clips("{"), "clips", "clips: malformed JSON");
+
+// --- teamLayout: Lifebar.Layout picks the section for the mode and size ---
+const modes = [
+	["simul", 2, lifebar.simul],
+	["simul", 3, lifebar.simul3P],
+	["simul", 4, lifebar.simul4P],
+	["turns", 2, lifebar.turns],
+	["tag", 2, lifebar.tag],
+	["tag", 3, lifebar.tag3P],
+	["tag", 4, lifebar.tag4P],
+];
+for (const [mode, fighters, expected] of modes) {
+	const layout = lifebarApi.teamLayout(loaded.lifebar, mode, fighters);
+	assert(layout.error === null, `teamLayout: ${mode} of ${fighters} reports no error (got: ${layout.error})`);
+	assertEqual(JSON.parse(layout.layout), expected, `teamLayout: ${mode} of ${fighters} is the lifebar's own section`);
+}
+const single = lifebarApi.teamLayout(loaded.lifebar, "single", 2);
+assertEqual(JSON.parse(single.layout).life, lifebar.life, "teamLayout: single is the base layout");
+assertError(lifebarApi.teamLayout(loaded.lifebar, "arcade", 2), "layout", "teamLayout: unknown mode");
+assertError(lifebarApi.teamLayout("{", "single", 2), "layout", "teamLayout: malformed JSON");
+assertError(lifebarApi.teamLayout(loaded.lifebar), "layout", "teamLayout: missing arguments");
+// A string for the fighter count makes syscall/js panic: the glue recovers it.
+const wrongType = lifebarApi.teamLayout(loaded.lifebar, "single", "x");
+assertError(wrongType, "layout", "teamLayout: wrong argument type");
+assert(
+	/^OpenKakutouLifebar\.teamLayout: invalid argument: /.test(wrongType.error),
+	`teamLayout: wrong argument type: error names the function and the invalid argument (got: ${wrongType.error})`,
+);
+assert(lifebarApi.load(defBytes).error === null, "teamLayout: module still works after a recovered panic");
+
+// --- stepMeters: the first tick starts from the tick's life; a hit pulls
+// top to the middle of the gap and mid to the life (zero PlayerLife steps by 1) ---
+const first = lifebarApi.stepMeters(JSON.stringify([{ meter: null, life: {}, tick: { life: 1 } }]));
+assert(first.error === null, `stepMeters: nominal reports no error (got: ${first.error})`);
+const [firstState] = JSON.parse(first.meters);
+assert(firstState.top === 1 && firstState.mid === 1, "stepMeters: first tick from null holds top 1 and mid 1");
+
+const second = lifebarApi.stepMeters(JSON.stringify([{ meter: firstState, life: {}, tick: { life: 0.5, getHit: true } }]));
+assert(second.error === null, `stepMeters: second tick reports no error (got: ${second.error})`);
+const [secondState] = JSON.parse(second.meters);
+assert(secondState.top === 0.75 && secondState.mid === 0.5, `stepMeters: a hit to life 0.5 moves top to 0.75 and mid to 0.5 (got: ${secondState.top}, ${secondState.mid})`);
+assertError(lifebarApi.stepMeters("[{"), "meters", "stepMeters: malformed JSON");
+assertError(lifebarApi.stepMeters(JSON.stringify([{ meter: { top: "high" }, life: {}, tick: {} }])), "meters", "stepMeters: malformed state");
+
+// The module must still respond after every error above.
+assert(lifebarApi.load(defBytes).error === null, "module still works after the error paths");
+
+if (process.exitCode) {
+	console.error("\nsmoke test FAILED");
+	process.exit(1);
+}
+console.log("\nsmoke test passed");
+process.exit(0);

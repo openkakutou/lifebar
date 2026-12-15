@@ -11,7 +11,12 @@ import (
 var referenceSize = [2]float64{320, 240}
 
 // Rect is an area of the view, in view pixels.
-type Rect struct{ X, Y, W, H float64 }
+type Rect struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	W float64 `json:"w"`
+	H float64 `json:"h"`
+}
 
 // Screen maps lifebar coordinates to a view: it holds the three values
 // Ikemen GO's FightScreen.setScale works out, and the game and view sizes
@@ -155,13 +160,17 @@ func (b Bar) clip(s Screen, fill float32) Rect {
 }
 
 // SpriteBox is a sprite's own axis and size, in sprite pixels.
-type SpriteBox struct{ Axis, Size [2]int }
+type SpriteBox struct {
+	Axis [2]int `json:"axis"`
+	Size [2]int `json:"size"`
+}
 
 // Placement is where a frame lands in the view: its top-left corner and
 // size, and whether it is drawn mirrored.
 type Placement struct {
 	Rect
-	FlipX, FlipY bool
+	FlipX bool `json:"flipX"`
+	FlipY bool `json:"flipY"`
 }
 
 // Place is where frame fr of element e, owned by something at pos, lands in

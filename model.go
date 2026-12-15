@@ -13,65 +13,69 @@ import "github.com/openkakutou/character/air"
 // not read yet.
 type Lifebar struct {
 	// Localcoord is [Info] localcoord, 320x240 when absent.
-	Localcoord [2]int
+	Localcoord [2]int `json:"localcoord"`
 	// DoubleRes is [Info] doubleres (fightscreen.go:4925-4929), true when any
 	// [Info] section says so. It halves the shift of a mirrored
 	// element (see Lifebar.Screen).
-	DoubleRes bool
-	Files     Files
-	Life      [2]PlayerLife
-	Power     [2]PowerBar
-	Face      [2]Face
-	Name      [2]Name
+	DoubleRes bool          `json:"doubleRes"`
+	Files     Files         `json:"files"`
+	Life      [2]PlayerLife `json:"life"`
+	Power     [2]PowerBar   `json:"power"`
+	Face      [2]Face       `json:"face"`
+	Name      [2]Name       `json:"name"`
 	// Guard and Stun are [Guardbar] and [Stunbar].
-	Guard [2]GaugeBar
-	Stun  [2]GaugeBar
+	Guard [2]GaugeBar `json:"guard"`
+	Stun  [2]GaugeBar `json:"stun"`
 	// The team layouts: [Simul ...], [Turns ...], [Tag ...] and their _3P
 	// and _4P forms. A team section the file lacks is read as Ikemen GO
 	// reads it: see the comment on copyMissingTeamSections.
-	Simul, Turns, Tag TeamLayout
-	Simul3P, Simul4P  TeamLayout
-	Tag3P, Tag4P      TeamLayout
-	WinIcon           [2]WinIcon
-	Time              Time
-	Combo             [2]Combo
-	Round             Round
-	Action            [2]Action
+	Simul   TeamLayout `json:"simul"`
+	Turns   TeamLayout `json:"turns"`
+	Tag     TeamLayout `json:"tag"`
+	Simul3P TeamLayout `json:"simul3P"`
+	Simul4P TeamLayout `json:"simul4P"`
+	Tag3P   TeamLayout `json:"tag3P"`
+	Tag4P   TeamLayout `json:"tag4P"`
+	WinIcon [2]WinIcon `json:"winIcon"`
+	Time    Time       `json:"time"`
+	Combo   [2]Combo   `json:"combo"`
+	Round   Round      `json:"round"`
+	Action  [2]Action  `json:"action"`
 	// Animations holds the [Begin Action N] blocks by number. A block that
 	// does not parse is left out and reported as a Warning; the others are
 	// kept. A block without frames holds the frames of the next block.
-	Animations map[int]air.Animation
+	Animations map[int]air.Animation `json:"animations"`
 }
 
 // Warning reports a section Ikemen GO's loader skips, or a [Begin Action N]
 // block that could not be read.
 type Warning struct {
 	// Section is the text between the brackets, as written.
-	Section string
+	Section string `json:"section"`
 	// Line is the 1-based line of the section header.
-	Line int
+	Line int `json:"line"`
 	// Reason says why a [Begin Action N] block was dropped (the error of the
 	// animation parser). It is empty for a section Ikemen GO's loader skips.
-	Reason string
+	Reason string `json:"reason"`
 }
 
 // Files lists the files [Files] references, as written. They are not loaded.
 type Files struct {
-	Sprites           string // sff
-	Sounds            string // snd
-	FightFxSprites    string // fightfx.sff
-	FightFxAnimations string // fightfx.air
-	FightFxSounds     string // common.snd
-	FightFx           [3]string
+	Sprites           string    `json:"sprites"`           // sff
+	Sounds            string    `json:"sounds"`            // snd
+	FightFxSprites    string    `json:"fightFxSprites"`    // fightfx.sff
+	FightFxAnimations string    `json:"fightFxAnimations"` // fightfx.air
+	FightFxSounds     string    `json:"fightFxSounds"`     // common.snd
+	FightFx           [3]string `json:"fightFx"`
 	// Fonts is keyed by the font number of the fontN key.
-	Fonts map[int]Font
+	Fonts map[int]Font `json:"fonts"`
 }
 
 // Font is a fontN entry of [Files].
 type Font struct {
-	File string
+	File string `json:"file"`
 	// Height is fontN.height, 0 when absent.
-	Height int
+	Height int `json:"height"`
 }
 
 // SpriteRef names a sprite of an sff by group and image number.
@@ -88,18 +92,18 @@ type SoundRef struct {
 
 // Layout is the placement every element key set shares.
 type Layout struct {
-	Offset  [2]float32
-	Facing  int // 1 or -1
-	VFacing int // 1 or -1
+	Offset  [2]float32 `json:"offset"`
+	Facing  int        `json:"facing"`  // 1 or -1
+	VFacing int        `json:"vFacing"` // 1 or -1
 	// LayerNo is capped at 2, as Ikemen GO caps it.
-	LayerNo int
-	Scale   [2]float32
+	LayerNo int        `json:"layerNo"`
+	Scale   [2]float32 `json:"scale"`
 	// HasWindow reports whether the window key was written; Window is then its
 	// x, y, width and height (common.go:1383-1394: Ikemen GO swaps reversed
 	// corners, then subtracts the first corner from the second). Without one
 	// Ikemen GO draws in the whole screen.
-	HasWindow bool
-	Window    [4]int
+	HasWindow bool   `json:"hasWindow"`
+	Window    [4]int `json:"window"`
 }
 
 // PalFX is the palette effect of an element or a text, as Ikemen GO's
@@ -107,81 +111,89 @@ type Layout struct {
 // (image.go:50-57): time -1, mul 256 on each channel, color 1. A negative
 // sin cycle is read as its absolute value, with the sin amplitudes negated.
 type PalFX struct {
-	Time int
-	Add  [3]int
-	Mul  [3]int
+	Time int    `json:"time"`
+	Add  [3]int `json:"add"`
+	Mul  [3]int `json:"mul"`
 	// SinAdd and SinMul are the amplitudes of the sine-wave add and mul;
 	// SinColor and SinHue those of the color and hue. Each has the length of
 	// its period, in ticks, in its Cycle field.
-	SinAdd        [3]int
-	SinAddCycle   int
-	SinMul        [3]int
-	SinMulCycle   int
-	SinColor      int
-	SinColorCycle int
-	SinHue        int
-	SinHueCycle   int
-	InvertAll     bool
-	InvertBlend   int
+	SinAdd        [3]int `json:"sinAdd"`
+	SinAddCycle   int    `json:"sinAddCycle"`
+	SinMul        [3]int `json:"sinMul"`
+	SinMulCycle   int    `json:"sinMulCycle"`
+	SinColor      int    `json:"sinColor"`
+	SinColorCycle int    `json:"sinColorCycle"`
+	SinHue        int    `json:"sinHue"`
+	SinHueCycle   int    `json:"sinHueCycle"`
+	InvertAll     bool   `json:"invertAll"`
+	InvertBlend   int    `json:"invertBlend"`
 	// Color is the color key divided by 256 and Hue the hue key divided by
 	// 512.
-	Color float32
-	Hue   float32
+	Color float32 `json:"color"`
+	Hue   float32 `json:"hue"`
 }
 
 // Element is a sprite or animation with its layout (Ikemen GO's AnimLayout).
 type Element struct {
 	// HasSprite reports whether the spr key was written; Sprite is its group
 	// and number.
-	HasSprite bool
-	Sprite    SpriteRef
+	HasSprite bool      `json:"hasSprite"`
+	Sprite    SpriteRef `json:"sprite"`
 	// HasAnim reports whether the anim key names an action of Animations;
 	// Ikemen GO ignores an anim key whose action does not exist. An
 	// animation replaces the sprite when both are set.
-	HasAnim bool
-	Anim    int
-	Layout  Layout
-	PalFX   PalFX
+	HasAnim bool   `json:"hasAnim"`
+	Anim    int    `json:"anim"`
+	Layout  Layout `json:"layout"`
+	PalFX   PalFX  `json:"palFX"`
 }
 
 // TextFont is the font key of a text: font number, bank, alignment, then
 // the optional color and alpha.
 type TextFont struct {
-	No    int // -1 when unset
-	Bank  int
-	Align int
-	Color [3]int // -1 when unset
-	Alpha int
+	No    int    `json:"no"` // -1 when unset
+	Bank  int    `json:"bank"`
+	Align int    `json:"align"`
+	Color [3]int `json:"color"` // -1 when unset
+	Alpha int    `json:"alpha"`
 }
 
 // Text is a text element (Ikemen GO's FSText).
 type Text struct {
-	Font TextFont
+	Font TextFont `json:"font"`
 	// Text is the text key with its quotes removed.
-	Text   string
-	Layout Layout
-	PalFX  PalFX
+	Text   string `json:"text"`
+	Layout Layout `json:"layout"`
+	PalFX  PalFX  `json:"palFX"`
 }
 
 // Bar holds what the life and power bars share.
 type Bar struct {
-	Pos             [2]int
-	RangeX, RangeY  [2]int
-	Bg0, Bg1, Bg2   Element
-	Mid, Front, Top Element
-	LeaderOnTop     bool
+	Pos         [2]int  `json:"pos"`
+	RangeX      [2]int  `json:"rangeX"`
+	RangeY      [2]int  `json:"rangeY"`
+	Bg0         Element `json:"bg0"`
+	Bg1         Element `json:"bg1"`
+	Bg2         Element `json:"bg2"`
+	Mid         Element `json:"mid"`
+	Front       Element `json:"front"`
+	Top         Element `json:"top"`
+	LeaderOnTop bool    `json:"leaderOnTop"`
 	// Bg0Variants, Bg1Variants, Bg2Variants and FrontVariants are the
 	// per-value elements (p1.front50.*, p1.frontmax.*), in rising order:
 	// see Pick and PickPower.
-	Bg0Variants, Bg1Variants, Bg2Variants, FrontVariants []Variant
+	Bg0Variants   []Variant `json:"bg0Variants"`
+	Bg1Variants   []Variant `json:"bg1Variants"`
+	Bg2Variants   []Variant `json:"bg2Variants"`
+	FrontVariants []Variant `json:"frontVariants"`
 }
 
 // Variant is an element shown from a value on: a life percentage for a
 // life bar, a power for a power bar, or, Max, once the power is full.
 type Variant struct {
-	From    int
-	Max     bool
-	Element Element
+	From    int     `json:"from"`
+	Max     bool    `json:"max"`
+	Element Element `json:"element"`
 }
 
 // reaches is Ikemen GO's life, guard and stun test, ratio >= k/100 with k
@@ -259,12 +271,12 @@ func PickTextPoints(base Text, variants []TextVariant, points int) Text {
 // player i+1 (the pN. keys), so even slots are team 1 and odd slots team 2.
 // Turns has 2 slots, Simul3P and Tag3P 6, the others 8.
 type TeamLayout struct {
-	Life  []PlayerLife
-	Power []PowerBar
-	Guard []GaugeBar
-	Stun  []GaugeBar
-	Face  []Face
-	Name  []Name
+	Life  []PlayerLife `json:"life"`
+	Power []PowerBar   `json:"power"`
+	Guard []GaugeBar   `json:"guard"`
+	Stun  []GaugeBar   `json:"stun"`
+	Face  []Face       `json:"face"`
+	Name  []Name       `json:"name"`
 }
 
 // TeamMode is how a side fights: Ikemen GO's TeamMode (src/system.go:208-215
@@ -312,52 +324,54 @@ func (lb Lifebar) bySize(fighters int, two, three, four TeamLayout) TeamLayout {
 // front variants have no max form.
 type GaugeBar struct {
 	Bar
-	Shift, Warn Element
-	WarnRange   [2]int
+	Shift     Element `json:"shift"`
+	Warn      Element `json:"warn"`
+	WarnRange [2]int  `json:"warnRange"`
 	// Value is the value. text, "%d" by default; ValueVariants are the
 	// pN.valueN. texts, in rising order of From, a percentage of the gauge.
-	Value         Text
-	ValueVariants []TextVariant
-	InvertFill    bool
-	ScaleFill     bool
+	Value         Text          `json:"value"`
+	ValueVariants []TextVariant `json:"valueVariants"`
+	InvertFill    bool          `json:"invertFill"`
+	ScaleFill     bool          `json:"scaleFill"`
 }
 
 // TextVariant is a text shown from a value on, or, Max, once the value is
 // full. A life or gauge bar has no Max text variant.
 type TextVariant struct {
-	From int
-	Max  bool
-	Text Text
+	From int  `json:"from"`
+	Max  bool `json:"max"`
+	Text Text `json:"text"`
 }
 
 // PlayerLife is a [Lifebar] player.
 type PlayerLife struct {
 	Bar
 	// The trailing meter settings are read without a player prefix.
-	MidShift  bool
-	MidFreeze bool // true by default
-	MidDelay  int  // 30 by default
-	MidMult   float32
-	MidSteps  float32 // at least 1
+	MidShift  bool    `json:"midShift"`
+	MidFreeze bool    `json:"midFreeze"` // true by default
+	MidDelay  int     `json:"midDelay"`  // 30 by default
+	MidMult   float32 `json:"midMult"`
+	MidSteps  float32 `json:"midSteps"` // at least 1
 	// Red is the red life element (pN.red.*) and RedVariants its per-value
 	// elements (pN.redN.*). Their values are red life points, as
 	// redLife - life (fightscreen.go:557, 632, 641, 777, 788), not a percentage: pass that
 	// amount to PickPoints. An explicit red0 replaces Red.
-	Red         Element
-	RedVariants []Variant
-	Shift, Warn Element
+	Red         Element   `json:"red"`
+	RedVariants []Variant `json:"redVariants"`
+	Shift       Element   `json:"shift"`
+	Warn        Element   `json:"warn"`
 	// WarnRange is warn.range: see WarnShown.
-	WarnRange [2]int
+	WarnRange [2]int `json:"warnRange"`
 	// Value is the value. text, "%d" by default, and ValueVariants the
 	// pN.valueN. texts, picked by PickText with the life ratio (life over max
 	// life).
-	Value         Text
-	ValueVariants []TextVariant
+	Value         Text          `json:"value"`
+	ValueVariants []TextVariant `json:"valueVariants"`
 	// RedValue and RedValueVariants are the same for pN.red.value. and
 	// pN.red.valueN., picked by PickTextPoints with the red life points like Red.
-	RedValue         Text
-	RedValueVariants []TextVariant
-	ScaleFill        bool
+	RedValue         Text          `json:"redValue"`
+	RedValueVariants []TextVariant `json:"redValueVariants"`
+	ScaleFill        bool          `json:"scaleFill"`
 }
 
 // WarnShown reports whether Warn is drawn at life, a ratio from 0 to 1:
@@ -372,21 +386,21 @@ func (l PlayerLife) WarnShown(life float32) bool {
 // PowerBar is a [Powerbar] player.
 type PowerBar struct {
 	Bar
-	Shift Element
+	Shift Element `json:"shift"`
 	// Counter is the counter. text, "%i" by default, and CounterVariants the
 	// pN.counterN. and pN.countermax. texts: see CounterText.
-	Counter         Text
-	CounterVariants []TextVariant
+	Counter         Text          `json:"counter"`
+	CounterVariants []TextVariant `json:"counterVariants"`
 	// Value is the value. text, "%d" by default, and ValueVariants its
 	// pN.valueN. and pN.valuemax. texts: see ValueText.
-	Value         Text
-	ValueVariants []TextVariant
+	Value         Text          `json:"value"`
+	ValueVariants []TextVariant `json:"valueVariants"`
 	// CounterRounding is counter.format.rounding and ValueRounding
 	// value.format.power.rounding; a value below 1 is read as 1000 and 1.
-	CounterRounding int
-	ValueRounding   int
-	LevelBars       bool
-	ScaleFill       bool
+	CounterRounding int  `json:"counterRounding"`
+	ValueRounding   int  `json:"valueRounding"`
+	LevelBars       bool `json:"levelBars"`
+	ScaleFill       bool `json:"scaleFill"`
 }
 
 // CounterText is the counter text shown at power (of max): the counter
@@ -433,66 +447,89 @@ func counterKey(variants []TextVariant, power, max int) (from int, atMax bool) {
 
 // Face is a [Face] player.
 type Face struct {
-	Pos                        [2]int
-	Bg, Bg0, Bg1, Bg2, Top, Ko Element
-	FaceSprite                 SpriteRef // face.spr, -1,0 by default
-	FaceLayout                 Layout
-	FacePalShare               bool // true by default
-	FacePalFxShare             bool
-	FaceDarkenShare            bool
-	LeaderOnTop                bool
-	Teammate                   FaceTeammate
+	Pos             [2]int       `json:"pos"`
+	Bg              Element      `json:"bg"`
+	Bg0             Element      `json:"bg0"`
+	Bg1             Element      `json:"bg1"`
+	Bg2             Element      `json:"bg2"`
+	Top             Element      `json:"top"`
+	Ko              Element      `json:"ko"`
+	FaceSprite      SpriteRef    `json:"faceSprite"` // face.spr, -1,0 by default
+	FaceLayout      Layout       `json:"faceLayout"`
+	FacePalShare    bool         `json:"facePalShare"` // true by default
+	FacePalFxShare  bool         `json:"facePalFxShare"`
+	FaceDarkenShare bool         `json:"faceDarkenShare"`
+	LeaderOnTop     bool         `json:"leaderOnTop"`
+	Teammate        FaceTeammate `json:"teammate"`
 }
 
 // FaceTeammate is the teammate part of a Face.
 type FaceTeammate struct {
-	Pos, Spacing               [2]int
-	Bg, Bg0, Bg1, Bg2, Top, Ko Element
-	FaceSprite                 SpriteRef // -1,0 by default
-	FaceLayout                 Layout
-	KoHide                     bool
-	FacePalShare               bool // true by default
+	Pos          [2]int    `json:"pos"`
+	Spacing      [2]int    `json:"spacing"`
+	Bg           Element   `json:"bg"`
+	Bg0          Element   `json:"bg0"`
+	Bg1          Element   `json:"bg1"`
+	Bg2          Element   `json:"bg2"`
+	Top          Element   `json:"top"`
+	Ko           Element   `json:"ko"`
+	FaceSprite   SpriteRef `json:"faceSprite"` // -1,0 by default
+	FaceLayout   Layout    `json:"faceLayout"`
+	KoHide       bool      `json:"koHide"`
+	FacePalShare bool      `json:"facePalShare"` // true by default
 }
 
 // Name is a [Name] player.
 type Name struct {
-	Pos         [2]int
-	LeaderOnTop bool
-	Name        Text
-	Bg, Top     Element
-	Teammate    NameTeammate
+	Pos         [2]int       `json:"pos"`
+	LeaderOnTop bool         `json:"leaderOnTop"`
+	Name        Text         `json:"name"`
+	Bg          Element      `json:"bg"`
+	Top         Element      `json:"top"`
+	Teammate    NameTeammate `json:"teammate"`
 }
 
 // NameTeammate is the teammate part of a Name.
 type NameTeammate struct {
-	Pos, Spacing [2]int
-	Name         Text
-	Bg           Element
-	KoHide       bool
+	Pos     [2]int  `json:"pos"`
+	Spacing [2]int  `json:"spacing"`
+	Name    Text    `json:"name"`
+	Bg      Element `json:"bg"`
+	KoHide  bool    `json:"koHide"`
 }
 
 // WinIcon is a [WinIcon] player.
 type WinIcon struct {
-	Pos, IconOffset [2]int
-	UseIconUpTo     int // 4 by default, read without a player prefix
-	Counter         Text
-	Bg0, Top        Element
-	Icons           WinIcons
+	Pos         [2]int   `json:"pos"`
+	IconOffset  [2]int   `json:"iconOffset"`
+	UseIconUpTo int      `json:"useIconUpTo"` // 4 by default, read without a player prefix
+	Counter     Text     `json:"counter"`
+	Bg0         Element  `json:"bg0"`
+	Top         Element  `json:"top"`
+	Icons       WinIcons `json:"icons"`
 }
 
 // WinIcons holds one element per win type.
 type WinIcons struct {
-	Normal, Special, Hyper, Cheese, Time Element
-	Throw, Suicide, Teammate             Element
-	Perfect, Clutch                      Element
+	Normal   Element `json:"normal"`
+	Special  Element `json:"special"`
+	Hyper    Element `json:"hyper"`
+	Cheese   Element `json:"cheese"`
+	Time     Element `json:"time"`
+	Throw    Element `json:"throw"`
+	Suicide  Element `json:"suicide"`
+	Teammate Element `json:"teammate"`
+	Perfect  Element `json:"perfect"`
+	Clutch   Element `json:"clutch"`
 }
 
 // Time is the [Time] section.
 type Time struct {
-	Pos            [2]int
-	Counter        Text
-	Bg, Top        Element
-	FramesPerCount int // 60 by default
+	Pos            [2]int  `json:"pos"`
+	Counter        Text    `json:"counter"`
+	Bg             Element `json:"bg"`
+	Top            Element `json:"top"`
+	FramesPerCount int     `json:"framesPerCount"` // 60 by default
 }
 
 // Combo is a [Combo] team.
@@ -505,15 +542,16 @@ type Time struct {
 // keys shared by both teams (MUGEN syntax without team2.pos), StartX is left
 // as written and Pos[0] becomes Localcoord[0] - pos.x.
 type Combo struct {
-	Pos         [2]int
-	StartX      float32
-	Counter     Text
-	Text        Text
-	Bg, Top     Element
-	DisplayTime int     // 90 by default
-	ShowSpeed   float32 // at least 1, 8 by default
-	HideSpeed   float32 // 4 by default
-	AutoAlign   bool    // true by default
+	Pos         [2]int  `json:"pos"`
+	StartX      float32 `json:"startX"`
+	Counter     Text    `json:"counter"`
+	Text        Text    `json:"text"`
+	Bg          Element `json:"bg"`
+	Top         Element `json:"top"`
+	DisplayTime int     `json:"displayTime"` // 90 by default
+	ShowSpeed   float32 `json:"showSpeed"`   // at least 1, 8 by default
+	HideSpeed   float32 `json:"hideSpeed"`   // 4 by default
+	AutoAlign   bool    `json:"autoAlign"`   // true by default
 }
 
 // Action is an [Action] team. Its message definitions are not read yet.
@@ -521,67 +559,68 @@ type Combo struct {
 // The second team's StartX is mirrored across Localcoord as Ikemen GO derives
 // it at load (fightscreen.go:3094-3100).
 type Action struct {
-	Pos, Spacing [2]int
-	StartX       float32
-	Text         Text
-	DisplayTime  int     // 90 by default
-	ShowSpeed    float32 // at least 1, 8 by default
-	HideSpeed    float32 // 4 by default
-	Max          int     // 8 by default
+	Pos         [2]int  `json:"pos"`
+	Spacing     [2]int  `json:"spacing"`
+	StartX      float32 `json:"startX"`
+	Text        Text    `json:"text"`
+	DisplayTime int     `json:"displayTime"` // 90 by default
+	ShowSpeed   float32 `json:"showSpeed"`   // at least 1, 8 by default
+	HideSpeed   float32 `json:"hideSpeed"`   // 4 by default
+	Max         int     `json:"max"`         // 8 by default
 }
 
 // Announcement is a sound, text or animation shown at a round step (Ikemen
 // GO's AnimTextSnd).
 type Announcement struct {
-	Sound       SoundRef // -1,0 by default
-	Text        Text
-	Element     Element
-	DisplayTime int // -2 by default
+	Sound       SoundRef `json:"sound"` // -1,0 by default
+	Text        Text     `json:"text"`
+	Element     Element  `json:"element"`
+	DisplayTime int      `json:"displayTime"` // -2 by default
 }
 
 // Round is the [Round] section. Times are in ticks. Its win2-4, ai.win and
 // ai.lose announcements, fade and shutter colors, per-win-type texts and
 // bg0-31 layers are not read yet.
 type Round struct {
-	Pos           [2]int
-	StartWaitTime int // at least 1, 30 by default
-	RoundTime     int
-	RoundSndTime  int // RoundTime by default
-	Round         [9]Announcement
-	RoundDefault  Announcement
-	RoundSingle   Announcement
-	RoundFinal    Announcement
-	FightTime     int
-	FightSndTime  int // FightTime by default
-	Fight         Announcement
-	CtrlTime      int // at least 1, 30 by default
-	KoTime        int
-	KoSndTime     int // KoTime by default
-	Ko            Announcement
-	DkoTime       int // KoTime by default
-	DkoSndTime    int // KoSndTime by default
-	DkoShowDraw   bool
-	Dko           Announcement
-	ToTime        int // KoTime by default
-	ToSndTime     int // KoSndTime by default
-	To            Announcement
-	Draw          Announcement
+	Pos           [2]int          `json:"pos"`
+	StartWaitTime int             `json:"startWaitTime"` // at least 1, 30 by default
+	RoundTime     int             `json:"roundTime"`
+	RoundSndTime  int             `json:"roundSndTime"` // RoundTime by default
+	Round         [9]Announcement `json:"round"`
+	RoundDefault  Announcement    `json:"roundDefault"`
+	RoundSingle   Announcement    `json:"roundSingle"`
+	RoundFinal    Announcement    `json:"roundFinal"`
+	FightTime     int             `json:"fightTime"`
+	FightSndTime  int             `json:"fightSndTime"` // FightTime by default
+	Fight         Announcement    `json:"fight"`
+	CtrlTime      int             `json:"ctrlTime"` // at least 1, 30 by default
+	KoTime        int             `json:"koTime"`
+	KoSndTime     int             `json:"koSndTime"` // KoTime by default
+	Ko            Announcement    `json:"ko"`
+	DkoTime       int             `json:"dkoTime"`    // KoTime by default
+	DkoSndTime    int             `json:"dkoSndTime"` // KoSndTime by default
+	DkoShowDraw   bool            `json:"dkoShowDraw"`
+	Dko           Announcement    `json:"dko"`
+	ToTime        int             `json:"toTime"`    // KoTime by default
+	ToSndTime     int             `json:"toSndTime"` // KoSndTime by default
+	To            Announcement    `json:"to"`
+	Draw          Announcement    `json:"draw"`
 	// Win is each side's win call (p1.win.* over win.*); its text's %s is
 	// the winner's name.
-	Win      [2]Announcement
-	SlowTime int // 60 by default
+	Win      [2]Announcement `json:"win"`
+	SlowTime int             `json:"slowTime"` // 60 by default
 	// SlowFadeTime is 75% of SlowTime by default and never above it.
-	SlowFadeTime int
+	SlowFadeTime int `json:"slowFadeTime"`
 	// SlowSpeed is kept within 0.01 and 1.
-	SlowSpeed        float32 // 0.25 by default
-	OverHitTime      int     // at least 1, 10 by default
-	OverWaitTime     int     // at least 1, 45 by default
-	OverWinTime      int     // at least 1, 45 by default
-	OverForceWinTime int     // at least 1, 900 by default
-	OverTime         int     // at least 1, 210 by default
-	WinTime          int
-	WinSndTime       int // WinTime by default
-	ShutterTime      int // 15 by default
-	ClutchThreshold  int // 10 by default
-	CallFightTime    int // 60 by default
+	SlowSpeed        float32 `json:"slowSpeed"`        // 0.25 by default
+	OverHitTime      int     `json:"overHitTime"`      // at least 1, 10 by default
+	OverWaitTime     int     `json:"overWaitTime"`     // at least 1, 45 by default
+	OverWinTime      int     `json:"overWinTime"`      // at least 1, 45 by default
+	OverForceWinTime int     `json:"overForceWinTime"` // at least 1, 900 by default
+	OverTime         int     `json:"overTime"`         // at least 1, 210 by default
+	WinTime          int     `json:"winTime"`
+	WinSndTime       int     `json:"winSndTime"`      // WinTime by default
+	ShutterTime      int     `json:"shutterTime"`     // 15 by default
+	ClutchThreshold  int     `json:"clutchThreshold"` // 10 by default
+	CallFightTime    int     `json:"callFightTime"`   // 60 by default
 }

@@ -21,7 +21,10 @@ Every feature and fix must be compatible with **both MUGEN 1.0/1.1 and Ikemen GO
 
 ## Release propagation <!-- keep -->
 
-Consumers pin an exact tag (WASM download or `go.mod`), propagated by this repo's own release step, as in `sff`/`character` (roadmap decisions `016`, `025`). After `/vibe:release`, bump every consumer listed in `roadmap/repos.md`, run its tests, commit and push; stop and flag on red.
+Consumers pin an exact tag (WASM download or `go.mod`), propagated by this repo's own release step, as in `sff`/`character` (roadmap decisions `016`, `025`). After `/vibe:release`, bump every consumer below, run its tests, commit and push; stop and flag on red.
+
+- **Go module:** `game` (`native/go.mod`).
+- **WASM download:** `lifebar-viewer-web` — read its `CLAUDE.md` WASM-dependency section; the pin is the `wasm:download:lifebar -- vX.Y.Z` argument in `.github/workflows/deploy-pages.yml` (both jobs), plus the illustrative version in its `CLAUDE.md` and `README.md`. `lifebar-editor` joins this list when its adoption item (`lifebar-editor` 018) ships.
 
 ## Development workflow (Vibe Coding)
 

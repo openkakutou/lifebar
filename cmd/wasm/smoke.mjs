@@ -77,6 +77,34 @@ assertError(lifebarApi.load(), "lifebar", "load: missing argument");
 assert(lifebarApi.load().warnings === null, "load: missing argument: warnings is null");
 assert(lifebarApi.load(defBytes).error === null, "load: module still works after an error");
 
+// --- document and write: a save leaves the file as it was, an edit changes one line ---
+const documented = lifebarApi.document(defBytes);
+assert(documented.error === null, `document: nominal reports no error (got: ${documented.error})`);
+const written = lifebarApi.write(defBytes, documented.document);
+assert(written.error === null, `write: nominal reports no error (got: ${written.error})`);
+assert(Buffer.from(written.def).equals(Buffer.from(defBytes)), "write: an unedited document gives the original bytes");
+
+const edited = JSON.parse(documented.document);
+const editedEntry = edited.sections[0].entries[0];
+editedEntry.value = "smoke-edit";
+const rewritten = lifebarApi.write(defBytes, JSON.stringify(edited));
+assert(rewritten.error === null, `write: an edit reports no error (got: ${rewritten.error})`);
+const originalLines = Buffer.from(defBytes).toString("latin1").split("\n");
+const rewrittenLines = Buffer.from(rewritten.def).toString("latin1").split("\n");
+const changedLines = originalLines.flatMap((line, i) => (line === rewrittenLines[i] ? [] : [i + 1]));
+assertEqual(rewrittenLines.length, originalLines.length, "write: an edit keeps the number of lines");
+assertEqual(changedLines, [editedEntry.line], "write: an edit changes only its own line");
+assert(rewrittenLines[editedEntry.line - 1].includes("smoke-edit"), "write: the edited line holds the new value");
+
+editedEntry.value = "a ; b";
+assertError(lifebarApi.write(defBytes, JSON.stringify(edited)), "def", "write: a value with a semicolon");
+const fresh = lifebarApi.write(new Uint8Array(0), JSON.stringify({ sections: [{ name: "Info", line: 0, entries: [{ key: "a", value: "1", line: 0 }] }] }));
+assert(fresh.error === null, `write: a new document reports no error (got: ${fresh.error})`);
+assertEqual(Buffer.from(fresh.def).toString("utf8"), "[Info]\na = 1\n", "write: a new document from an empty original");
+assertError(lifebarApi.write(defBytes, "{"), "def", "write: malformed JSON");
+assertError(lifebarApi.document(), "document", "document: missing argument");
+assert(lifebarApi.write(defBytes, documented.document).error === null, "write: module still works after an error");
+
 // --- place: layout_test.go TestPlace_UsesAxisOffsetAndFrameShift ---
 const placeRequest = {
 	localcoord: [640, 480],

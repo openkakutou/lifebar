@@ -283,7 +283,7 @@ func jsonTagProblems(t reflect.Type, path string, seen map[reflect.Type]bool) []
 
 func TestJSONTags_EveryExportedFieldCrossingTheBoundaryIsCamelCase(t *testing.T) {
 	seen := map[reflect.Type]bool{}
-	for _, v := range []any{Lifebar{}, Warning{}, Rect{}, SpriteBox{}, Placement{}, LifeTick{}} {
+	for _, v := range []any{Lifebar{}, Warning{}, Rect{}, SpriteBox{}, Placement{}, LifeTick{}, Document{}} {
 		typ := reflect.TypeOf(v)
 		for _, p := range jsonTagProblems(typ, typ.Name(), seen) {
 			t.Error(p)

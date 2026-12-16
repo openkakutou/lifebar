@@ -49,12 +49,15 @@ func cutComment(line string) string {
 	return strings.TrimSpace(before)
 }
 
+// bom is the byte order mark Ikemen GO strips once from the start of a file.
+const bom = "\xef\xbb\xbf"
+
 // tokenize splits src into sections. Ikemen GO trims every line before it
 // looks for headers, so an indented "[Lifebar]" is a header. A line that
 // starts with "[" ends the keys of the section above it even when it is not
 // a valid header; its own keys then belong to no section.
 func tokenize(src string) []iniSection {
-	src = strings.TrimPrefix(src, "\xef\xbb\xbf")
+	src = strings.TrimPrefix(src, bom)
 	lines := strings.Split(src, "\n")
 	for i := range lines {
 		lines[i] = strings.TrimSpace(lines[i])
@@ -77,22 +80,31 @@ func tokenize(src string) []iniSection {
 	return sections
 }
 
-// addKey reads "key = value". The key ends at the first '=', space or tab,
-// so "foo bar" stores foo with an empty value, which hides a later "foo = 1".
-// The first value of a key wins.
-func (s *iniSection) addKey(line string) {
+// keyLine reads "key = value" from a trimmed line. The key ends at the first
+// '=', space or tab, so "foo bar" is key foo with an empty value. ok is false
+// when the line is not a key line.
+func keyLine(line string) (key, value string, ok bool) {
 	line = cutComment(line)
 	end := strings.IndexAny(line, "= \t")
 	if end <= 0 {
-		return
+		return "", "", false
 	}
-	key := strings.ToLower(line[:end])
-	if _, seen := s.keys[key]; seen {
-		return
-	}
-	value := ""
 	if _, after, found := strings.Cut(line, "="); found {
 		value = strings.TrimSpace(after)
+	}
+	return line[:end], value, true
+}
+
+// addKey stores the key of a line under its lowercase name. A repeated key
+// is ignored, so "foo bar" hides a later "foo = 1": the first value wins.
+func (s *iniSection) addKey(line string) {
+	key, value, ok := keyLine(line)
+	if !ok {
+		return
+	}
+	key = strings.ToLower(key)
+	if _, seen := s.keys[key]; seen {
+		return
 	}
 	s.keys[key] = value
 	s.order = append(s.order, key)

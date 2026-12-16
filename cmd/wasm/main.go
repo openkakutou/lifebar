@@ -9,10 +9,13 @@
 // .vibe/decisions/004-stateless-wasm-glue-with-meter-state-as-json.md) and
 // returns an object { <name>: JSON string | null, error: string | null }
 // with exactly one non-null field; load returns { lifebar, warnings, error }.
+// write is the exception: its def is a Uint8Array, not a JSON string.
 // A wrong argument count, malformed JSON or a panic sets error, never
 // throws. JSON field names are the json tags of the root package's types.
 //
 //	load(defBytes)                    parse a fight.def (Uint8Array)
+//	document(defBytes)                ReadDocument: the sections and key lines of a fight.def
+//	write(defBytes, documentJSON)     Write: defBytes with the changes of the document; defBytes is empty for a new file
 //	place(requestsJSON)               Screen.Place for each request
 //	clips(requestsJSON)               Bar.Clips for each request
 //	teamLayout(lifebarJSON, mode, n)  Lifebar.Layout; mode is single, simul, turns or tag
@@ -44,6 +47,8 @@ var teamModes = map[string]lifebar.TeamMode{
 func main() {
 	js.Global().Set(globalName, js.ValueOf(map[string]any{
 		"load":       export("load", 1, []string{"lifebar", "warnings"}, load),
+		"document":   export("document", 1, []string{"document"}, document),
+		"write":      export("write", 2, []string{"def"}, write),
 		"place":      export("place", 1, []string{"placements"}, place),
 		"clips":      export("clips", 1, []string{"clips"}, clips),
 		"teamLayout": export("teamLayout", 3, []string{"layout"}, teamLayout),
@@ -102,11 +107,20 @@ func decode(args []js.Value, i int, name string, v any) error {
 	return nil
 }
 
+// bytesArg copies the Uint8Array argument i.
+func bytesArg(args []js.Value, i int, name string) ([]byte, error) {
+	size := args[i].Get("length").Int()
+	data := make([]byte, size)
+	if copied := js.CopyBytesToGo(data, args[i]); copied != size {
+		return nil, fmt.Errorf("%s: copied %d of %d bytes", name, copied, size)
+	}
+	return data, nil
+}
+
 func load(args []js.Value) (map[string]any, error) {
-	size := args[0].Get("length").Int()
-	def := make([]byte, size)
-	if copied := js.CopyBytesToGo(def, args[0]); copied != size {
-		return nil, fmt.Errorf("defBytes: copied %d of %d bytes", copied, size)
+	def, err := bytesArg(args, 0, "defBytes")
+	if err != nil {
+		return nil, err
 	}
 	lb, warnings := lifebar.Parse(string(def))
 	if warnings == nil {
@@ -123,6 +137,38 @@ func load(args []js.Value) (map[string]any, error) {
 		return nil, err
 	}
 	return map[string]any{"lifebar": lifebarJSON, "warnings": warningsJSON}, nil
+}
+
+func document(args []js.Value) (map[string]any, error) {
+	def, err := bytesArg(args, 0, "defBytes")
+	if err != nil {
+		return nil, err
+	}
+	documentJSON, err := field(lifebar.ReadDocument(string(def)))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"document": documentJSON}, nil
+}
+
+// write returns def as a Uint8Array, since the caller's next step is saving
+// it as a file.
+func write(args []js.Value) (map[string]any, error) {
+	original, err := bytesArg(args, 0, "defBytes")
+	if err != nil {
+		return nil, err
+	}
+	var doc lifebar.Document
+	if err := decode(args, 1, "documentJSON", &doc); err != nil {
+		return nil, err
+	}
+	written, err := lifebar.Write(original, doc)
+	if err != nil {
+		return nil, err
+	}
+	def := js.Global().Get("Uint8Array").New(len(written))
+	js.CopyBytesToJS(def, written)
+	return map[string]any{"def": def}, nil
 }
 
 // screenRequest is what the glue needs to rebuild a Screen: the lifebar's

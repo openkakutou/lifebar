@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-16
+
 ### Added
 - Lifebars can now be saved back: an editor reads a `fight.def` as its list of sections and settings, changes values, adds or removes settings and sections, or builds a lifebar from scratch, and writes the file back. Comments, spacing, key order, unknown keys and sections, and every line the edit does not touch stay as they were, and a lifebar saved without changes comes back unchanged. An edit that Ikemen GO would read differently, such as a value holding a `;`, is refused with an error. Web apps reach both through the WebAssembly module.
 

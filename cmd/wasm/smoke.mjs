@@ -184,6 +184,45 @@ assert(secondState.top === 0.75 && secondState.mid === 0.5, `stepMeters: a hit t
 assertError(lifebarApi.stepMeters("[{"), "meters", "stepMeters: malformed JSON");
 assertError(lifebarApi.stepMeters(JSON.stringify([{ meter: { top: "high" }, life: {}, tick: {} }])), "meters", "stepMeters: malformed state");
 
+// --- loadSpriteSheet and resolveSprites: tiny.sff holds one 25x25 sprite,
+// group 9000 image 0 (values read from the sff WASM v0.8.0 the apps ship
+// today, not from this file's code) ---
+const sffBytes = new Uint8Array(readFileSync(path.join(repoRoot, "testdata", "files", "tiny.sff")));
+const sheet = lifebarApi.loadSpriteSheet(sffBytes);
+assert(sheet.error === null, `loadSpriteSheet: nominal reports no error (got: ${sheet.error})`);
+assertEqual(
+	JSON.parse(sheet.spriteGroups),
+	[{ index: 9000, sprites: [{ group: 9000, image: 0, width: 25, height: 25, axisX: 0, axisY: 0, palette: 0 }] }],
+	"loadSpriteSheet: lists the one sprite with its size, axis and palette",
+);
+assertError(lifebarApi.loadSpriteSheet(new TextEncoder().encode("garbage")), "spriteGroups", "loadSpriteSheet: malformed sffBytes");
+assertError(lifebarApi.loadSpriteSheet(), "spriteGroups", "loadSpriteSheet: missing argument");
+
+const sprites = lifebarApi.resolveSprites(sffBytes, [[9000, 0], [999, 999]], null);
+assert(Array.isArray(sprites) && sprites.length === 2, "resolveSprites: returns one result per request");
+const [foundSprite, missingSprite] = sprites;
+assert(foundSprite.error === null, `resolveSprites: real sprite reports no error (got: ${foundSprite.error})`);
+assert(foundSprite.pixels instanceof Uint8Array && foundSprite.pixels.length === 25 * 25 * 4, "resolveSprites: real sprite returns 25x25 RGBA pixels");
+assert(foundSprite.width === 25 && foundSprite.height === 25, "resolveSprites: real sprite reports 25x25");
+assert(missingSprite.pixels === null && missingSprite.width === 0 && missingSprite.height === 0, "resolveSprites: missing sprite returns null pixels and 0x0");
+assert(
+	typeof missingSprite.error === "string" && missingSprite.error.startsWith("sprite not found: "),
+	`resolveSprites: missing sprite error is distinguishable (got: ${missingSprite.error})`,
+);
+const emptyOverride = lifebarApi.resolveSprites(sffBytes, [[9000, 0]], new Uint8Array(0));
+assert(emptyOverride[0].pixels === null && typeof emptyOverride[0].error === "string", "resolveSprites: an empty override palette is an error, not a silent fallback");
+const undefinedOverride = lifebarApi.resolveSprites(sffBytes, [[9000, 0]], undefined);
+assert(undefinedOverride[0].pixels.every((b, i) => b === foundSprite.pixels[i]), "resolveSprites: undefined override matches the sprite's own palette");
+const garbageSprites = lifebarApi.resolveSprites(new TextEncoder().encode("garbage"), [[9000, 0]], null);
+assert(garbageSprites[0].pixels === null && typeof garbageSprites[0].error === "string", "resolveSprites: malformed sffBytes reports an error per request");
+const noArgs = lifebarApi.resolveSprites();
+assert(Array.isArray(noArgs) && typeof noArgs[0].error === "string", "resolveSprites: missing arguments report an error");
+const badRequest = lifebarApi.resolveSprites(sffBytes, [[9000]], null);
+assert(badRequest[0].pixels === null && typeof badRequest[0].error === "string", "resolveSprites: a request that is not a [group, image] pair reports an error");
+// A number for requests makes syscall/js panic: the glue recovers it into an error entry.
+const wrongRequests = lifebarApi.resolveSprites(sffBytes, 5, null);
+assert(Array.isArray(wrongRequests) && typeof wrongRequests[0].error === "string", `resolveSprites: a panic is answered with an error entry (got: ${JSON.stringify(wrongRequests)})`);
+
 // The module must still respond after every error above.
 assert(lifebarApi.load(defBytes).error === null, "module still works after the error paths");
 

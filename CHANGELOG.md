@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-22
+
+### Added
+- The web build lists the sprites of a sheet (`loadSpriteSheet`) and decodes them (`resolveSprites`), with the same results as the `sff` library's own web build, so an app that shows lifebars needs only this one.
+
+### Changed
+- Built with character v0.31.0: an animation file with an empty animation, or a loop start after its last frame, is read as Ikemen GO reads it. The 20 lifebars of a real collection read the same as before.
+
 ## [0.9.0] - 2026-12-16
 
 ### Added

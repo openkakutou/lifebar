@@ -10,6 +10,8 @@
 // returns an object { <name>: JSON string | null, error: string | null }
 // with exactly one non-null field; load returns { lifebar, warnings, error }.
 // write is the exception: its def is a Uint8Array, not a JSON string.
+// resolveSprites is another: it returns an array with one
+// { pixels, width, height, error } object per request.
 // A wrong argument count, malformed JSON or a panic sets error, never
 // throws. JSON field names are the json tags of the root package's types.
 //
@@ -20,6 +22,9 @@
 //	clips(requestsJSON)               Bar.Clips for each request
 //	teamLayout(lifebarJSON, mode, n)  Lifebar.Layout; mode is single, simul, turns or tag
 //	stepMeters(requestsJSON)          Meter.Step for each request
+//	loadSpriteSheet(sffBytes)         the sprites of an .sff sheet (size, axis, palette), as sff's OpenKakutouSff.load
+//	resolveSprites(sffBytes, requests, overrideBytes)
+//	                                  the RGBA pixels of [group, image] sprites, as sff's OpenKakutouSff.resolveSprites
 //
 // It adds no behavior: all of it lives in the root package, tested apart
 // from this file. smoke.mjs checks this file by loading the built module
@@ -27,12 +32,15 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"image/color"
 	"syscall/js"
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/lifebar"
+	"github.com/openkakutou/sff"
 )
 
 const globalName = "OpenKakutouLifebar"
@@ -53,6 +61,9 @@ func main() {
 		"clips":      export("clips", 1, []string{"clips"}, clips),
 		"teamLayout": export("teamLayout", 3, []string{"layout"}, teamLayout),
 		"stepMeters": export("stepMeters", 1, []string{"meters"}, stepMeters),
+
+		"loadSpriteSheet": export("loadSpriteSheet", 1, []string{"spriteGroups"}, loadSpriteSheet),
+		"resolveSprites":  js.FuncOf(resolveSprites),
 	}))
 
 	// Registered js.Func callbacks do not keep the Go runtime alive.
@@ -279,4 +290,109 @@ func stepMeters(args []js.Value) (map[string]any, error) {
 		return nil, err
 	}
 	return map[string]any{"meters": metersJSON}, nil
+}
+
+// loadSpriteSheet lists the sprites of an .sff sheet through sff.Load:
+// metadata only, as JSON of []sff.SpriteGroup, the same JSON as sff's own
+// WASM load.
+func loadSpriteSheet(args []js.Value) (map[string]any, error) {
+	sffBytes, err := bytesArg(args, 0, "sffBytes")
+	if err != nil {
+		return nil, err
+	}
+	groups, err := sff.Load(bytes.NewReader(sffBytes))
+	if err != nil {
+		return nil, err
+	}
+	if groups == nil {
+		groups = []sff.SpriteGroup{}
+	}
+	groupsJSON, err := field(groups)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"spriteGroups": groupsJSON}, nil
+}
+
+// resolveSprites decodes each [group, image] request of requests through
+// sff.ResolveSpritePixels, in order, and returns one
+// { pixels, width, height, error } object per request. overrideBytes is an
+// external .act palette, or undefined/null for each sprite's own palette.
+// A wrong argument count, a malformed sheet or override, or a panic gives
+// error entries, never an exception.
+func resolveSprites(this js.Value, args []js.Value) (result any) {
+	defer func() {
+		// A panic escaping a js.Func would tear down the page's WASM
+		// instance.
+		if r := recover(); r != nil {
+			result = []any{spriteResult(nil, 0, 0, fmt.Errorf("%s.resolveSprites: invalid argument: %v", globalName, r))}
+		}
+	}()
+	if len(args) != 3 {
+		return []any{spriteResult(nil, 0, 0, fmt.Errorf("%s.resolveSprites: expected 3 arguments (sffBytes, requests, overrideBytes), got %d", globalName, len(args)))}
+	}
+	sffBytes, err := bytesArg(args, 0, "sffBytes")
+	if err != nil {
+		return []any{spriteResult(nil, 0, 0, fmt.Errorf("%s.resolveSprites: %w", globalName, err))}
+	}
+	override, overrideErr := overridePalette(args[2])
+
+	count := args[1].Get("length").Int()
+	reader := bytes.NewReader(sffBytes)
+	results := make([]any, count)
+	for i := 0; i < count; i++ {
+		if overrideErr != nil {
+			results[i] = spriteResult(nil, 0, 0, fmt.Errorf("%s.resolveSprites: overrideBytes: %w", globalName, overrideErr))
+			continue
+		}
+		group, image, err := spriteRequest(args[1].Index(i))
+		if err != nil {
+			results[i] = spriteResult(nil, 0, 0, fmt.Errorf("%s.resolveSprites: requests[%d]: %w", globalName, i, err))
+			continue
+		}
+		pixels, width, height, err := sff.ResolveSpritePixels(reader, group, image, override)
+		results[i] = spriteResult(pixels, width, height, err)
+	}
+	return results
+}
+
+// overridePalette decodes v as an external .act palette, or returns
+// (nil, nil) for undefined or null. Any other value, an empty Uint8Array
+// included, must decode: no silent fallback to the sprite's own palette.
+func overridePalette(v js.Value) (*sff.Palette, error) {
+	if v.IsUndefined() || v.IsNull() {
+		return nil, nil
+	}
+	data, err := bytesArg([]js.Value{v}, 0, "overrideBytes")
+	if err != nil {
+		return nil, err
+	}
+	palette, err := sff.DecodeExternalPalette(data)
+	if err != nil {
+		return nil, err
+	}
+	return &palette, nil
+}
+
+// spriteRequest reads one [group, image] pair.
+func spriteRequest(v js.Value) (group, image int, err error) {
+	if length := v.Get("length").Int(); length != 2 {
+		return 0, 0, fmt.Errorf("expected a [group, image] pair (length 2), got length %d", length)
+	}
+	return v.Index(0).Int(), v.Index(1).Int(), nil
+}
+
+// spriteResult builds one resolveSprites entry; pixels, width and height are
+// nil, 0 and 0 on error.
+func spriteResult(pixels []color.RGBA, width, height int, err error) map[string]any {
+	if err != nil {
+		return map[string]any{"pixels": nil, "width": 0, "height": 0, "error": err.Error()}
+	}
+	buf := make([]byte, len(pixels)*4)
+	for i, p := range pixels {
+		buf[i*4], buf[i*4+1], buf[i*4+2], buf[i*4+3] = p.R, p.G, p.B, p.A
+	}
+	array := js.Global().Get("Uint8Array").New(len(buf))
+	js.CopyBytesToJS(array, buf)
+	return map[string]any{"pixels": array, "width": width, "height": height, "error": nil}
 }

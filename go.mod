@@ -5,6 +5,6 @@ go 1.26.1
 require (
 	github.com/openkakutou/character v0.31.0
 	github.com/openkakutou/fnt v0.3.0
-	github.com/openkakutou/sff v0.10.3
+	github.com/openkakutou/sff v0.10.4
 	github.com/openkakutou/snd v0.7.2
 )

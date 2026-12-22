@@ -4,7 +4,7 @@
 
 ## Project overview
 
-OpenKakutou `lifebar` is a Go library (reading and format-preserving writing) for MUGEN/Ikemen GO lifebar files (`fight.def` and the files its `[Files]` section references), decided in roadmap decision `046`, which replaces the separate parsers of `lifebar-viewer-web`, `lifebar-editor` and `game`. It also owns the lifebar behavior those consumers must share: element layout, bar fill spans and the trailing life meter, as Ikemen GO's `fightscreen.go` does them. Consumers: `game` (native and web, through its shared core, roadmap decision `045`), `lifebar-viewer-web`, `lifebar-editor`. Depends on `character` (its `air` package, for the `[Begin Action]` animations), and, to load the files `[Files]` references (`LoadFiles`), on `sff` (sprites), `fnt` (fonts) and `snd` (sounds). It compiles to WASM and has no rendering dependency, like `stage`.
+OpenKakutou `lifebar` is a Go library (reading and format-preserving writing) for MUGEN/Ikemen GO lifebar files (`fight.def` and the files its `[Files]` section references), decided in roadmap decision `046`, which replaces the separate parsers of `lifebar-viewer-web`, `lifebar-editor` and `game`. It also owns the lifebar behavior those consumers must share: element layout, bar fill spans and the trailing life meter, as Ikemen GO's `fightscreen.go` does them. Its consumers are the repos that pin it (`game` through its shared core, roadmap decision `045`, and the lifebar web apps): see "Release propagation". Depends on `character` (its `air` package, for the `[Begin Action]` animations), and, to load the files `[Files]` references (`LoadFiles`), on `sff` (sprites), `fnt` (fonts) and `snd` (sounds). It compiles to WASM and has no rendering dependency, like `stage`.
 
 **Stack:** Go 1.26, compiled to WASM (`GOOS=js GOARCH=wasm`) for web consumers, imported as a Go module by native ones.
 **Type:** library
@@ -21,10 +21,7 @@ Every feature and fix must be compatible with **both MUGEN 1.0/1.1 and Ikemen GO
 
 ## Release propagation <!-- keep -->
 
-Consumers pin an exact tag (WASM download or `go.mod`), propagated by this repo's own release step, as in `sff`/`character` (roadmap decisions `016`, `025`). After `/vibe:release`, bump every consumer below, run its tests, commit and push; stop and flag on red.
-
-- **Go module:** `game` (`native/go.mod`).
-- **WASM download:** `lifebar-viewer-web` and `lifebar-editor` — read each one's `CLAUDE.md` WASM-dependency section; the pin is the `wasm:download:lifebar -- vX.Y.Z` argument in its `.github/workflows/deploy-pages.yml` (both jobs), plus the illustrative version in its `CLAUDE.md` and `README.md`.
+Consumers pin an exact tag (WASM download or `go.mod`), propagated by this repo's own release step, as in `sff`/`character` (roadmap decisions `016`, `025`). After `/vibe:release`, run `python3 roadmap/dashboard/versions.py .` (from the workspace root, `kakutou/`): it prints one line per pin left behind, nothing when all are up to date (frozen repos, roadmap decision `047`, are not printed). Bump every line that names `lifebar`, run its tests, commit and push; stop and flag on red. For a `.github/workflows/deploy-pages.yml` line, read that repo's `CLAUDE.md` WASM-dependency section: the pin is the `wasm:download:lifebar -- vX.Y.Z` argument (both jobs), plus the illustrative version in its `CLAUDE.md` and `README.md`. For a `go.mod` line: `go get github.com/openkakutou/lifebar@vX.Y.Z && go mod tidy`. Run the command again: it must print no `lifebar` line.
 
 ## Development workflow (Vibe Coding)
 

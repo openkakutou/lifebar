@@ -25,6 +25,16 @@
 //	loadSpriteSheet(sffBytes)         the sprites of an .sff sheet (size, axis, palette), as sff's OpenKakutouSff.load
 //	resolveSprites(sffBytes, requests, overrideBytes)
 //	                                  the RGBA pixels of [group, image] sprites, as sff's OpenKakutouSff.resolveSprites
+//	openView(defPath, files)          open a lifebar to compose: files is an object of Uint8Array by path, the .def and the files it names (sheet, fonts); returns { view, info }
+//	composeView(view, stateJSON, tick)  the draw list of a view.State at a tick, as the compact JSON of view.List.AppendJSON
+//	viewGlyph(view, font, bank, codepoint)  the RGBA pixels of a glyph of a font of the lifebar, like one resolveSprites entry
+//	closeView(view)                   forget an opened view
+//
+// openView, composeView, viewGlyph and closeView are not stateless: a view holds
+// the sprite sizes and the glyphs read once, and the life meters' state, which
+// is what makes one list a frame of 2 ms or less (see
+// .vibe/decisions/006-compose-the-lifebar-in-the-view-package.md). The page owns
+// the handle and must close it.
 //
 // It adds no behavior: all of it lives in the root package, tested apart
 // from this file. smoke.mjs checks this file by loading the built module
@@ -36,10 +46,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/color"
+	"io/fs"
+	"path"
 	"syscall/js"
+	"testing/fstest"
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/lifebar"
+	"github.com/openkakutou/lifebar/view"
 	"github.com/openkakutou/sff"
 )
 
@@ -64,6 +78,11 @@ func main() {
 
 		"loadSpriteSheet": export("loadSpriteSheet", 1, []string{"spriteGroups"}, loadSpriteSheet),
 		"resolveSprites":  js.FuncOf(resolveSprites),
+
+		"openView":    export("openView", 2, []string{"view", "info"}, openView),
+		"composeView": export("composeView", 3, []string{"list"}, composeView),
+		"viewGlyph":   js.FuncOf(viewGlyph),
+		"closeView":   export("closeView", 1, []string{"closed"}, closeView),
 	}))
 
 	// Registered js.Func callbacks do not keep the Go runtime alive.
@@ -395,4 +414,132 @@ func spriteResult(pixels []color.RGBA, width, height int, err error) map[string]
 	array := js.Global().Get("Uint8Array").New(len(buf))
 	js.CopyBytesToJS(array, buf)
 	return map[string]any{"pixels": array, "width": width, "height": height, "error": nil}
+}
+
+// openedView is a view the page holds: the lifebar's composer, the list and
+// the buffer its replies are built in, reused from one call to the next.
+type openedView struct {
+	view  *view.View
+	state view.State
+	list  view.List
+	reply []byte
+}
+
+var (
+	openedViews = map[int]*openedView{}
+	nextView    = 1
+)
+
+// viewInfo is what openView tells the page about the lifebar it opened: the
+// sheet its sprite ops are in (a path among the files it gave), whether the
+// lifebar draws its own round calls, and the files that could not be loaded.
+type viewInfo struct {
+	Sheet    string            `json:"sheet"`
+	Calls    bool              `json:"calls"`
+	Problems []viewFileProblem `json:"problems"`
+}
+
+type viewFileProblem struct {
+	Key            string `json:"key"`
+	Name           string `json:"name"`
+	Error          string `json:"error"`
+	RefusesLifebar bool   `json:"refusesLifebar"`
+}
+
+// openFiles is the files object of the page, bytes by path, as a file system.
+func openFiles(files js.Value) (fs.FS, error) {
+	fsys := fstest.MapFS{}
+	keys := js.Global().Get("Object").Call("keys", files)
+	for i := range keys.Length() {
+		name := keys.Index(i).String()
+		data, err := bytesArg([]js.Value{files.Get(name)}, 0, name)
+		if err != nil {
+			return nil, err
+		}
+		clean := path.Clean(name)
+		if !fs.ValidPath(clean) {
+			return nil, fmt.Errorf("files: %q is not a path inside the lifebar's folder", name)
+		}
+		fsys[clean] = &fstest.MapFile{Data: data}
+	}
+	return fsys, nil
+}
+
+func openView(args []js.Value) (map[string]any, error) {
+	fsys, err := openFiles(args[1])
+	if err != nil {
+		return nil, err
+	}
+	opened, problems, err := view.Open(fsys, path.Clean(args[0].String()))
+	if err != nil {
+		return nil, err
+	}
+	info := viewInfo{Sheet: opened.SheetPath(), Calls: opened.HasCalls(), Problems: []viewFileProblem{}}
+	for _, p := range problems {
+		info.Problems = append(info.Problems, viewFileProblem{Key: p.Key, Name: p.Name, Error: p.Err.Error(), RefusesLifebar: p.RefusesLifebar})
+	}
+	infoJSON, err := field(info)
+	if err != nil {
+		return nil, err
+	}
+	handle := nextView
+	nextView++
+	openedViews[handle] = &openedView{view: opened}
+	return map[string]any{"view": handle, "info": infoJSON}, nil
+}
+
+func viewOf(arg js.Value) (*openedView, error) {
+	handle := arg.Int()
+	opened, ok := openedViews[handle]
+	if !ok {
+		return nil, fmt.Errorf("no open view %d (closed, or never opened)", handle)
+	}
+	return opened, nil
+}
+
+// composeView draws the state of stateJSON at a tick into the view's list and
+// answers its compact JSON. The state is read afresh each call: what the
+// JSON leaves out is zero.
+func composeView(args []js.Value) (map[string]any, error) {
+	opened, err := viewOf(args[0])
+	if err != nil {
+		return nil, err
+	}
+	if err := view.DecodeState([]byte(args[1].String()), &opened.state); err != nil {
+		return nil, fmt.Errorf("stateJSON: %w", err)
+	}
+	opened.view.Draw(&opened.list, &opened.state, args[2].Int())
+	opened.reply = opened.list.AppendJSON(opened.reply[:0])
+	return map[string]any{"list": string(opened.reply)}, nil
+}
+
+// viewGlyph answers the pixels of one glyph as resolveSprites answers a
+// sprite: { pixels, width, height, error }.
+func viewGlyph(this js.Value, args []js.Value) (result any) {
+	defer func() {
+		if r := recover(); r != nil {
+			result = spriteResult(nil, 0, 0, fmt.Errorf("%s.viewGlyph: invalid argument: %v", globalName, r))
+		}
+	}()
+	if len(args) != 4 {
+		return spriteResult(nil, 0, 0, fmt.Errorf("%s.viewGlyph: expected 4 arguments (view, font, bank, codepoint), got %d", globalName, len(args)))
+	}
+	opened, err := viewOf(args[0])
+	if err != nil {
+		return spriteResult(nil, 0, 0, fmt.Errorf("%s.viewGlyph: %w", globalName, err))
+	}
+	font, bank, codepoint := args[1].Int(), args[2].Int(), rune(args[3].Int())
+	pixels, width, height, ok := opened.view.GlyphPixels(font, bank, codepoint)
+	if !ok {
+		return spriteResult(nil, 0, 0, fmt.Errorf("%s.viewGlyph: font %d has no glyph %q in bank %d", globalName, font, codepoint, bank))
+	}
+	return spriteResult(pixels, width, height, nil)
+}
+
+func closeView(args []js.Value) (map[string]any, error) {
+	if _, err := viewOf(args[0]); err != nil {
+		return nil, err
+	}
+	delete(openedViews, args[0].Int())
+	return map[string]any{"closed": true}, nil
 }

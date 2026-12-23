@@ -1,0 +1,214 @@
+package view
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"testing/fstest"
+
+	"github.com/openkakutou/lifebar"
+)
+
+func oneOnOneState(life [2]int) *State {
+	st := &State{Seconds: 99}
+	for side := range st.Sides {
+		st.Sides[side].Fighters[0] = Fighter{Life: life[side], LifeMax: 1000, Sheet: side}
+	}
+	return st
+}
+
+// A viewer that sets a value and lets its clock run sees the trailing life as
+// a match does: the front fill drops at once, halfway to the new life each
+// tick (1 -> 0.75), the trailing one waits mid.delay (30) ticks at the life
+// before, then catches up.
+func TestDraw_TrailsALifeSetByAViewerAsAMatchDoes(t *testing.T) {
+	v := newFixtureView(t)
+	var l List
+	v.Draw(&l, oneOnOneState([2]int{1000, 1000}), 0)
+	v.Draw(&l, oneOnOneState([2]int{500, 1000}), 1)
+	if got := v.fr.meters[0]; got.Top != 0.75 || got.Mid != 1 {
+		t.Errorf("meter right after the set = top %v mid %v, want 0.75 and 1", got.Top, got.Mid)
+	}
+	for tick := 2; tick <= 20; tick++ {
+		v.Draw(&l, oneOnOneState([2]int{500, 1000}), tick)
+	}
+	if got := v.fr.meters[0].Mid; got != 1 {
+		t.Errorf("mid 20 ticks after the set = %v, want 1 still frozen", got)
+	}
+	for tick := 21; tick <= 80; tick++ {
+		v.Draw(&l, oneOnOneState([2]int{500, 1000}), tick)
+	}
+	if got := v.fr.meters[0]; got.Mid >= 0.75 || got.Mid < got.Top {
+		t.Errorf("mid 80 ticks after the set = %v, want it caught up below 0.75 and not under top %v", got.Mid, got.Top)
+	}
+}
+
+// Drawn every tick or once every 20, the lifebar reaches the same list: a tick
+// that jumps steps the meters as many times as the ticks it skips.
+func TestDraw_AJumpOfTicksDrawsWhatEveryTickDraws(t *testing.T) {
+	steady, jumping := newFixtureView(t), newFixtureView(t)
+	var a, b List
+	for _, v := range []*View{steady, jumping} {
+		v.Draw(&a, oneOnOneState([2]int{1000, 1000}), 0)
+		v.Draw(&b, oneOnOneState([2]int{300, 1000}), 1)
+	}
+	for tick := 2; tick <= 20; tick++ {
+		steady.Draw(&a, oneOnOneState([2]int{300, 1000}), tick)
+	}
+	jumping.Draw(&b, oneOnOneState([2]int{300, 1000}), 20)
+	if !slices.Equal(a.Ops, b.Ops) || !slices.Equal(a.Texts, b.Texts) {
+		t.Errorf("every tick:\n%+v\none jump:\n%+v", a.Ops, b.Ops)
+	}
+}
+
+// Reset starts the meters full again, as a new match does, even at a tick
+// that is not lower than the last one.
+func TestDraw_ResetStartsTheMetersFull(t *testing.T) {
+	v := newFixtureView(t)
+	var l List
+	v.Draw(&l, oneOnOneState([2]int{1000, 1000}), 5)
+	v.Draw(&l, oneOnOneState([2]int{100, 1000}), 6)
+	v.Reset()
+	v.Draw(&l, oneOnOneState([2]int{1000, 1000}), 7)
+	if got := v.fr.meters[0]; got.Top != 1 || got.Mid != 1 {
+		t.Errorf("meter after Reset = top %v mid %v, want full", got.Top, got.Mid)
+	}
+}
+
+// The calls on screen are drawn at the [Round] pos by the lifebar's own call of
+// each kind; a win call names the winning team in slot order.
+func TestDraw_ANameOfEachWinnerFillsTheWinCall(t *testing.T) {
+	v := fullView(t)
+	call := shownText("%s & %s Win")
+	call.Font.No = 2
+	v.lb.Round.Win[1] = lifebar.Announcement{Text: call}
+	st := &State{Seconds: 99, Round: 2, Winner: 1, WinnerNames: []string{"Ken", "Kai"}}
+	st.Calls[3] = Shown{Call: CallWin}
+	var l List
+	v.Draw(&l, st, 0)
+	if !slices.Contains(l.Texts, "Ken & Kai Win") {
+		t.Errorf("texts = %q, want the win call naming Ken and Kai", l.Texts)
+	}
+}
+
+// Each call of a kind has its own announcement: round, fight, KO, double KO,
+// time over, win of a side, draw.
+func TestDraw_EachCallKindShowsItsOwnAnnouncement(t *testing.T) {
+	v := fullView(t)
+	mark := func(group int) lifebar.Announcement {
+		return lifebar.Announcement{Element: solidAt(group, [2]float32{})}
+	}
+	r := &v.lb.Round
+	r.Fight, r.Ko, r.Dko, r.To, r.Draw = mark(5), mark(6), mark(7), mark(8), mark(9)
+	r.Win = [2]lifebar.Announcement{mark(10), mark(11)}
+	for _, c := range []struct {
+		call   Call
+		winner int
+		want   int
+	}{
+		{CallRound, 0, 12}, {CallFight, 0, 5}, {CallKO, 0, 6}, {CallDKO, 0, 7}, {CallTO, 0, 8},
+		{CallDraw, 0, 9}, {CallWin, 0, 10}, {CallWin, 1, 11},
+	} {
+		st := &State{Round: 1, Winner: c.winner, Calls: [4]Shown{{Call: c.call}}}
+		var l List
+		v.Draw(&l, st, 0)
+		var groups []int
+		for _, op := range ofKind(l.Ops, OpSprite) {
+			if op.X == 160 && op.Y == 100 {
+				groups = append(groups, op.Group)
+			}
+		}
+		if !slices.Equal(groups, []int{c.want}) {
+			t.Errorf("call %d of winner %d draws groups %v at the round pos, want [%d]", c.call, c.winner, groups, c.want)
+		}
+	}
+}
+
+// A sample shows full life bars: a lifebar that changes its front fill under
+// half life shows the full one.
+func TestSample_ShowsTheFrontFillOfAFullLife(t *testing.T) {
+	v := newFixtureView(t)
+	v.lb.Life[0].FrontVariants = []lifebar.Variant{{From: 50, Element: solidAt(4, [2]float32{2, 2})}}
+	var l List
+	v.Sample(&l, 0)
+	got := ofKind(l.Ops, OpSprite)[2]
+	if got.Group != 4 {
+		t.Errorf("front fill of the sample is sprite group %d, want the full-life variant 4", got.Group)
+	}
+}
+
+func TestOpen_ReportsAFightDefThatCannotBeRead(t *testing.T) {
+	_, _, err := Open(fstest.MapFS{}, "fight.def")
+	if !errors.Is(err, ErrNoDef) {
+		t.Errorf("error = %v, want ErrNoDef", err)
+	}
+}
+
+// A file the lifebar names but the page did not give is reported and the view
+// still draws, as the lifebar would without it.
+func TestOpen_ReportsAMissingFontAndDrawsItsTextsBuiltIn(t *testing.T) {
+	fsys := fullFS(t)
+	delete(fsys, "num1.fnt")
+	v, problems, err := Open(fsys, "fight.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(problems) != 1 || problems[0].Key != "font1" || !errors.Is(problems[0], lifebar.ErrFileNotFound) {
+		t.Fatalf("problems = %v, want font1 not found", problems)
+	}
+	var l List
+	v.Draw(&l, oneOnOneState([2]int{1000, 1000}), 0)
+	if got := countKind(l.Ops, OpGlyph); got != 0 {
+		t.Errorf("%d glyphs without the font, want 0", got)
+	}
+	if !slices.Contains(l.Texts, "99") {
+		t.Errorf("texts = %q, want the timer built in", l.Texts)
+	}
+}
+
+func TestOpen_FindsTheSheetAndTheGlyphsOfItsFonts(t *testing.T) {
+	v := fullView(t)
+	if got := v.SheetPath(); got != "fight.sff" {
+		t.Errorf("SheetPath = %q, want fight.sff", got)
+	}
+	pixels, w, h, ok := v.GlyphPixels(1, 0, '1')
+	if !ok || w != 9 || h != 13 || len(pixels) != 9*13 {
+		t.Errorf("glyph 1 = %d pixels, %dx%d, ok %v; want 9x13", len(pixels), w, h, ok)
+	}
+	opaque := 0
+	for _, p := range pixels {
+		if p.A == 255 {
+			opaque++
+		}
+	}
+	if opaque == 0 || opaque == len(pixels) {
+		t.Errorf("%d of %d pixels opaque, want a glyph with a transparent background", opaque, len(pixels))
+	}
+	if _, _, _, ok := v.GlyphPixels(1, 0, 'z'); ok {
+		t.Error("a glyph the font lacks resolved")
+	}
+	if _, _, _, ok := v.GlyphPixels(2, 0, '1'); ok {
+		t.Error("a glyph of a font that is not loaded resolved")
+	}
+}
+
+func TestSpritePixels_ReadsASpriteOfTheSheet(t *testing.T) {
+	fsys := fullFS(t)
+	v := openFS(t, fsys)
+	pixels, w, h, err := v.SpritePixels(fsys, 2, 0)
+	if err != nil || w != 128 || h != 8 || len(pixels) != 128*8 {
+		t.Errorf("sprite 2,0 = %d pixels %dx%d, err %v; want 128x8", len(pixels), w, h, err)
+	}
+	if _, _, _, err := v.SpritePixels(fsys, 99, 0); err == nil {
+		t.Error("a sprite the sheet lacks resolved")
+	}
+}
+
+func TestHasCalls_IsTrueForALifebarThatDrawsItsRoundCalls(t *testing.T) {
+	if !fullView(t).HasCalls() {
+		t.Error("the full lifebar draws a round call")
+	}
+	if newFixtureView(t).HasCalls() {
+		t.Error("the default lifebar draws none")
+	}
+}

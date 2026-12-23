@@ -223,6 +223,61 @@ assert(badRequest[0].pixels === null && typeof badRequest[0].error === "string",
 const wrongRequests = lifebarApi.resolveSprites(sffBytes, 5, null);
 assert(Array.isArray(wrongRequests) && typeof wrongRequests[0].error === "string", `resolveSprites: a panic is answered with an error entry (got: ${JSON.stringify(wrongRequests)})`);
 
+// --- openView, composeView, viewGlyph, closeView: a lifebar of one sprite (the
+// 25x25 tiny.sff sprite as player 1's life background at 8,8) and the timer in
+// num1.fnt (9x13 glyphs), the expected positions being the ones view's Go tests
+// pin (a 10 centered at 160,22 in this font is its 1 at 150.5 and its 0 at 160.5) ---
+const viewDef = new TextEncoder().encode(
+	"[Info]\nlocalcoord = 320,240\n[Files]\nsff = tiny.sff\nfont1 = num1.fnt\n" +
+		"[Lifebar]\np1.pos = 8,8\np1.bg0.spr = 9000,0\n[Time]\npos = 160,22\ncounter.font = 1,0,0\n",
+);
+const viewFiles = {
+	"lb/fight.def": viewDef,
+	"lb/tiny.sff": sffBytes,
+	"lb/num1.fnt": new Uint8Array(readFileSync(path.join(repoRoot, "testdata", "files", "num1.fnt"))),
+};
+const opened = lifebarApi.openView("lb/fight.def", viewFiles);
+assert(opened.error === null, `openView: nominal reports no error (got: ${opened.error})`);
+assert(Number.isInteger(opened.view), "openView: returns a handle");
+const viewInfo = JSON.parse(opened.info);
+assertEqual(viewInfo, { sheet: "lb/tiny.sff", calls: false, problems: [] }, "openView: tells the sheet, no calls, no problem");
+
+const state = JSON.stringify({ seconds: 10 });
+const composed = lifebarApi.composeView(opened.view, state, 0);
+assert(composed.error === null, `composeView: nominal reports no error (got: ${composed.error})`);
+const list = JSON.parse(composed.list);
+assertEqual(list.ops[0], [0, 9000, 0, 8, 8, 25, 25, 0], "composeView: the life background is the sheet's sprite at the bar's position");
+assert(
+	list.ops.some((op) => JSON.stringify(op) === JSON.stringify([2, 1, 0, 49, 150.5, 10, 9, 13])) &&
+		list.ops.some((op) => JSON.stringify(op) === JSON.stringify([2, 1, 0, 48, 160.5, 10, 9, 13])),
+	"composeView: the timer prints 10 as two glyphs of font 1 centered on the timer's position",
+);
+assertEqual(list.texts, [], "composeView: a lifebar font draws no built-in text");
+
+const glyph = lifebarApi.viewGlyph(opened.view, 1, 0, 49);
+assert(glyph.error === null && glyph.width === 9 && glyph.height === 13 && glyph.pixels.length === 9 * 13 * 4, `viewGlyph: the glyph of 1 is 9x13 RGBA (got: ${glyph.error} ${glyph.width}x${glyph.height})`);
+assert(typeof lifebarApi.viewGlyph(opened.view, 1, 0, 0x4e2d).error === "string", "viewGlyph: a glyph the font lacks is an error");
+assert(typeof lifebarApi.viewGlyph(9999, 1, 0, 49).error === "string", "viewGlyph: an unknown view is an error");
+
+const withTeam = lifebarApi.composeView(opened.view, JSON.stringify({ seconds: 10, sides: [{ team: { mode: "simul", size: 2 } }] }), 1);
+assert(withTeam.error === null, `composeView: a team given by the name of its mode reports no error (got: ${withTeam.error})`);
+assertError(lifebarApi.composeView(opened.view, JSON.stringify({ sides: [{ team: { mode: "ratio" } }] }), 2), "list", "composeView: an unknown team mode");
+assertError(lifebarApi.composeView(opened.view, "{", 2), "list", "composeView: malformed state");
+assertError(lifebarApi.composeView(9999, state, 0), "list", "composeView: an unknown view");
+
+const withoutFont = lifebarApi.openView("lb/fight.def", { "lb/fight.def": viewDef, "lb/tiny.sff": sffBytes });
+assert(withoutFont.error === null, "openView: a font missing from the files does not stop the lifebar opening");
+const problems = JSON.parse(withoutFont.info).problems;
+assert(problems.length === 1 && problems[0].key === "font1" && problems[0].refusesLifebar === false, `openView: reports the missing font (got: ${JSON.stringify(problems)})`);
+lifebarApi.closeView(withoutFont.view);
+assertError(lifebarApi.openView("lb/none.def", viewFiles), "view", "openView: a .def the files do not hold");
+assertError(lifebarApi.openView("lb/fight.def", { "../outside.def": viewDef }), "view", "openView: a path leaving the folder");
+assertError(lifebarApi.openView("lb/fight.def"), "view", "openView: missing argument");
+
+assert(lifebarApi.closeView(opened.view).closed === true, "closeView: closes an open view");
+assertError(lifebarApi.closeView(opened.view), "closed", "closeView: closing twice");
+assertError(lifebarApi.composeView(opened.view, state, 0), "list", "composeView: a closed view");
+
 // The module must still respond after every error above.
 assert(lifebarApi.load(defBytes).error === null, "module still works after the error paths");
 

@@ -1,0 +1,205 @@
+package view
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/openkakutou/lifebar"
+)
+
+// The sizes of a match, as Ikemen GO and the engine have them: eight players
+// (four a side), and so eight portraits and as many again for teammates.
+const (
+	MaxPlayers  = 8
+	MaxTeamSize = 4
+	// Portraits is how many portraits a match has: two for each sheet.
+	Portraits = 2 * MaxPlayers
+)
+
+// NoTimeLimit is the seconds left of a round without a time limit.
+const NoTimeLimit = -1
+
+// DefaultPowerMax is the power cap of a fighter whose character sets none
+// (Ikemen GO's default, 3000).
+const DefaultPowerMax = 3000
+
+// SlotOf is the slot of member of side: slot k of side s is the layout's
+// player 2k+s+1.
+func SlotOf(side, member int) int { return member*2 + side }
+
+// SideOfSlot is the side slot belongs to.
+func SideOfSlot(slot int) int { return slot & 1 }
+
+// MemberOfSlot is the member of its side slot is.
+func MemberOfSlot(slot int) int { return slot >> 1 }
+
+// Team is how a side fights: its mode and its number of members.
+type Team struct {
+	Mode lifebar.TeamMode `json:"mode"`
+	Size int              `json:"size"`
+}
+
+// teamModes are the names of the modes in JSON.
+var teamModes = map[string]lifebar.TeamMode{
+	"single": lifebar.Single,
+	"simul":  lifebar.Simul,
+	"turns":  lifebar.Turns,
+	"tag":    lifebar.Tag,
+}
+
+// MarshalJSON writes {"mode":"simul","size":2}, what DecodeState reads.
+func (t Team) MarshalJSON() ([]byte, error) {
+	for name, mode := range teamModes {
+		if mode == t.Mode {
+			return json.Marshal(struct {
+				Mode string `json:"mode"`
+				Size int    `json:"size"`
+			}{name, t.Size})
+		}
+	}
+	return nil, fmt.Errorf("view: team mode %d has no name", t.Mode)
+}
+
+// Face is the size and axis of a fighter's portrait; a zero Size is a fighter
+// without one. Scl is the ratio of its character's localcoord (320 over its
+// width) the portrait is drawn with on top of the layout's scale, as Ikemen
+// GO's portraitscale; 0 reads 1.
+type Face struct {
+	Size [2]int  `json:"size"`
+	Axis [2]int  `json:"axis"`
+	Scl  float64 `json:"scl"`
+}
+
+// Faces are a match's portraits, by Portrait.
+type Faces [Portraits]Face
+
+// Portrait numbers a sheet's portrait: its lifebar face, or with mate its
+// teammate face (a Turns side's waiting members). The sheet is the slot of the
+// fighter's character in the match, so one-on-one portraits are 0 and 1.
+func Portrait(sheet int, mate bool) int {
+	if mate {
+		return MaxPlayers + sheet
+	}
+	return sheet
+}
+
+// Gauge is a guard or stun bar's reading. A bar is drawn only when On: a
+// fighter without guard points or without a dizzy has no such bar in Ikemen GO.
+type Gauge struct {
+	On     bool `json:"on"`
+	Points int  `json:"points"`
+	Max    int  `json:"max"`
+}
+
+// Fighter is what a bar slot shows of one fighter.
+type Fighter struct {
+	Name string `json:"name"`
+	// Life and LifeMax are its life and its cap.
+	Life    int        `json:"life"`
+	LifeMax int        `json:"lifeMax"`
+	Power   PowerLevel `json:"power"`
+	// Sheet is the portrait sheet of its character (see Portrait).
+	Sheet int `json:"sheet"`
+	// Guard and Stun are its guard and stun points, when it has them.
+	Guard Gauge `json:"guard"`
+	Stun  Gauge `json:"stun"`
+	// RedLife is its red life, the life it could win back, when RedLifeOn.
+	RedLife   int  `json:"redLife"`
+	RedLifeOn bool `json:"redLifeOn"`
+}
+
+// Member is a character of a Turns side, waiting or fought.
+type Member struct {
+	Name  string `json:"name"`
+	Sheet int    `json:"sheet"`
+}
+
+// Side is what a side shows. Slot k of side s is the layout's player 2k+s+1.
+type Side struct {
+	Team Team `json:"team"`
+	// Fighters are the bars drawn: a Simul or Tag side's members in order, the
+	// first of a Single or Turns side being the one on the field. Team.Size of
+	// them are read for a Simul or Tag side, the first one otherwise.
+	Fighters [MaxTeamSize]Fighter `json:"fighters"`
+	// SharedPower says the side's members draw on one power, shown by the first.
+	SharedPower bool `json:"sharedPower"`
+	// Members are a Turns side's characters in order (Team.Size of them), the
+	// first Out of them out of the fight; the next is on the field.
+	Members [MaxTeamSize]Member `json:"members"`
+	Out     int                 `json:"out"`
+}
+
+// WinType is how a round was won (Ikemen GO's WT_*).
+type WinType int
+
+// The win types, in Ikemen GO's order.
+const (
+	WinNormal WinType = iota
+	WinSpecial
+	WinHyper
+	WinCheese
+	WinTime
+	WinThrow
+	WinSuicide
+)
+
+// Win is a round won, as the win icons show it: its type, perfect when the
+// winner lost no life.
+type Win struct {
+	Type    WinType `json:"type"`
+	Perfect bool    `json:"perfect"`
+}
+
+// Combo is a side's combo counter as it stands: the counter slides in once a
+// combo reaches 2 hits and out again, so the caller owns the sliding (X is its
+// offset, 0 shown) and says whether the counter is on screen.
+type Combo struct {
+	Shown  bool    `json:"shown"`
+	Hits   int     `json:"hits"`
+	Damage int     `json:"damage"`
+	X      float64 `json:"x"`
+}
+
+// Call is a lifebar announcement.
+type Call int
+
+// The calls, as the match announces them.
+const (
+	CallNone Call = iota
+	CallRound
+	CallFight
+	CallKO
+	CallDKO
+	CallTO
+	CallWin
+	CallDraw
+)
+
+// Shown is a call on screen and how many ticks its animation has played.
+type Shown struct {
+	Call    Call `json:"call"`
+	Elapsed int  `json:"elapsed"`
+}
+
+// State is everything a lifebar shows of a match, as plain values: nothing in
+// it refers to a game or an engine, so a match, a viewer's sliders and a test
+// all fill the same thing.
+type State struct {
+	Sides [2]Side `json:"sides"`
+	// Faces are the size and axis of each portrait; a zero one has no portrait.
+	Faces Faces `json:"faces"`
+	// Seconds is the seconds left of the round, NoTimeLimit without a limit.
+	Seconds int `json:"seconds"`
+	// Round is the number of the round played.
+	Round int `json:"round"`
+	// Wins are the rounds each side won, WinsNeeded how many it takes to win.
+	Wins       [2][]Win `json:"wins"`
+	WinsNeeded [2]int   `json:"winsNeeded"`
+	Combos     [2]Combo `json:"combos"`
+	// Calls are the calls on screen: round, fight, KO, then win, CallNone in the
+	// slots of those not showing. Winner is the winning side of the win call,
+	// WinnerNames the names of its team in slot order (the %s of the call's text).
+	Calls       [4]Shown `json:"calls"`
+	Winner      int      `json:"winner"`
+	WinnerNames []string `json:"winnerNames"`
+}

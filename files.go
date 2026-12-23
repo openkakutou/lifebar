@@ -44,6 +44,9 @@ type AnimationFile struct {
 type FontFile struct {
 	Path   string
 	Height int
+	// SpritePath is the sprite file of a bitmap v2 font, found as the font's
+	// LoadFntSff does; empty for any other font.
+	SpritePath string
 	// V1 is set for a .fnt file.
 	V1 *fnt.Font
 	// V2 is set for any other extension, with its sprites for a bitmap font.
@@ -259,7 +262,7 @@ func (l *fileLoader) font(number int, entry Font) (FontFile, bool) {
 	if needed {
 		var spriteData []byte
 		folders := append([]string{path.Dir(found)}, l.roots...)
-		_, spriteData, ok = l.readFrom(key, spriteName, "font", folders, true)
+		font.SpritePath, spriteData, ok = l.readFrom(key, spriteName, "font", folders, true)
 		if !ok {
 			return FontFile{}, false
 		}

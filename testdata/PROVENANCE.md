@@ -32,3 +32,5 @@ from the sibling repos' fixtures (one edit noted below).
 | `truetype-font.def` | `fnt/testdata/elecbyte/msgothic-tt36.def` (v2 font with no sprite file) |
 | `bitmap-font.def` | `fnt/testdata/elecbyte/num1.def` (v2 font that needs its sprite file); only its `File` line is changed, to `bitmap-font.sff` |
 | `bitmap-font.sff` | `fnt/testdata/elecbyte/num1.sff` |
+
+`../view/testdata/full-fight.def`: the OpenKakutou game's own test lifebar (`native/testdata/content/lifebars/full/fight.def`), original work, MIT.

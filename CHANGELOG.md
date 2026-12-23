@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
+### Added
+- Package `view` composes a lifebar into a flat draw list (sprites, faces, glyphs, built-in texts, clips) from plain values (`State`): bars with their trailing life, power, guard and stun bars, red life, names, faces, win icons, combo counters, calls, timer. It is the game's composer without the game or the engine; the same lists on 17 real lifebars.
+- The web build opens a lifebar from its files (`openView`), answers the draw list of a state as compact JSON (`composeView`), the pixels of a glyph (`viewGlyph`) and forgets it (`closeView`).
+- `FontFile.SpritePath`: the sprite file a bitmap v2 font was loaded with.
+
 ## [0.11.0] - 2026-12-23
 
 ### Added

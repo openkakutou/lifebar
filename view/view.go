@@ -1,0 +1,559 @@
+// Package view composes a loaded lifebar into a flat draw list: sprites of the
+// lifebar's sheet, fighter faces, glyphs of its fonts, built-in text, and clip
+// rectangles, in paint order. It draws nothing itself and has no graphics
+// dependency, so a native painter, a web painter and a test run the same
+// stepping, layering, placement and text layout. What the lifebar shows comes
+// in as plain values (State), never as a match: see decision 006.
+package view
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"image/color"
+	"io/fs"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/openkakutou/lifebar"
+	"github.com/openkakutou/sff"
+)
+
+// Width and Height are the view the lifebar lands in.
+const (
+	Width  = 320
+	Height = 240
+)
+
+// BuiltInGlyphWidth and BuiltInGlyphHeight are the built-in font's cell: a
+// built-in text is as wide as its letters times the width, and a lifebar text
+// position is a baseline, the height under the text's top.
+const (
+	BuiltInGlyphWidth  = 6
+	BuiltInGlyphHeight = 7
+)
+
+// Kind says which fields of an Op are used. Its values are the op codes of
+// the web frame's lifebar ops, so they must not be reordered, and a new kind
+// is added after the last (see decision 006 for how effects will join).
+type Kind uint8
+
+const (
+	// OpSprite draws sprite Group, Image of the lifebar's sheet into X, Y, W, H.
+	OpSprite Kind = iota
+	// OpFace draws portrait Face (see Portrait) into X, Y, W, H.
+	OpFace
+	// OpGlyph draws the glyph of Rune in bank Bank of lifebar font Font into X, Y, W, H.
+	OpGlyph
+	// OpText draws List.Texts[Text] in the built-in font, its top left at X, Y.
+	OpText
+	// OpClip limits the following ops to X, Y, W, H, until the next OpClip or OpNoClip.
+	OpClip
+	// OpNoClip lifts the clip.
+	OpNoClip
+)
+
+// Op is one thing to draw, in pixels of the 320x240 view; FlipX mirrors a
+// sprite or a face. A field added later must read as "nothing special" at its
+// zero value, so a list built without it stays right.
+type Op struct {
+	Kind         Kind
+	X, Y, W, H   float32
+	FlipX        bool
+	Group, Image int
+	Face         int
+	Font, Bank   int
+	Rune         rune
+	Text         int
+}
+
+// List is a frame's ops in paint order, later on top. Drawing into a List
+// empties it first and keeps its capacity, so a list reused every frame stops
+// allocating.
+type List struct {
+	Ops   []Op
+	Texts []string
+}
+
+func (l *List) reset() {
+	l.Ops = l.Ops[:0]
+	l.Texts = l.Texts[:0]
+}
+
+// PowerLevel is a fighter's power and its power cap.
+type PowerLevel struct {
+	Value float64 `json:"value"`
+	Max   float64 `json:"max"`
+}
+
+// Fraction is how full the power bar is, 0 to 1.
+func (p PowerLevel) Fraction() float64 {
+	if p.Max <= 0 {
+		return 0
+	}
+	return min(max(p.Value/p.Max, 0), 1)
+}
+
+// LevelFraction is how full a power bar with levelbars is: the power within the
+// level it reached, each 1000 filling the bar again, and the top level (the max
+// less 1000) filling it as a bar of one (PowerBar.draw, fightscreen.go:1168-1170).
+// Like Ikemen GO's, it is not clamped, so a max under 1000 reads over 1.
+func (p PowerLevel) LevelFraction() float32 {
+	if p.Max <= 0 {
+		return 0
+	}
+	value := int(min(max(p.Value, 0), p.Max))
+	level := float32(value / levelPower)
+	return float32(value)/levelPower - min(level, float32(p.Max)/levelPower-1)
+}
+
+// levelPower is the power of one level of a power bar.
+const levelPower = 1000
+
+// LifeFraction is how full a bar of life h is, for a fighter of life lifeMax.
+func LifeFraction(h, lifeMax int) float64 {
+	if lifeMax <= 0 {
+		return 0
+	}
+	return float64(min(max(h, 0), lifeMax)) / float64(lifeMax)
+}
+
+type spriteID struct{ group, image int }
+
+// spriteBox is a sheet sprite's size and axis, read from its header.
+type spriteBox = lifebar.SpriteBox
+
+// View builds the draw list of one lifebar. It keeps the life meters' state
+// between frames, and the sheet's sprite sizes and axes read once.
+type View struct {
+	lb     *lifebar.Lifebar
+	sheet  map[spriteID]spriteBox
+	path   string
+	fonts  map[int]*font
+	fr     frame
+	health [MaxPlayers]int
+	tick   int
+	placed []placed
+	out    *List
+}
+
+// ErrNoDef is the error of Open for a fight.def that cannot be read.
+var ErrNoDef = errors.New("view: the fight.def cannot be read")
+
+// Open reads the fight.def def in fsys and the files its [Files] names, found
+// as lifebar.LoadFiles finds them (roots are the folders searched after def's).
+// A file that cannot be loaded is reported, not fatal: the view then draws
+// without it, as the lifebar would without that sprite sheet or font.
+func Open(fsys fs.FS, def string, roots ...string) (*View, []lifebar.FileError, error) {
+	src, err := fs.ReadFile(fsys, def)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrNoDef, err)
+	}
+	lb, _ := lifebar.Parse(string(src))
+	res, problems := lifebar.LoadFiles(fsys, def, lb.Files, roots...)
+	return New(&lb, res, fsys), problems, nil
+}
+
+// New is the view of lb with the files lifebar.LoadFiles loaded from fsys for
+// it. Only the sizes and axes of the sheet's sprites are kept, no pixel; a
+// font keeps its glyphs.
+func New(lb *lifebar.Lifebar, res lifebar.Resources, fsys fs.FS) *View {
+	v := &View{lb: lb, sheet: map[spriteID]spriteBox{}, path: res.Sprites.Path, fonts: map[int]*font{}, tick: -1}
+	for _, g := range res.Sprites.Groups {
+		for _, sp := range g.Sprites {
+			if sp.Width == 0 || sp.Height == 0 {
+				continue
+			}
+			v.sheet[spriteID{sp.Group, sp.Image}] = spriteBox{Axis: [2]int{sp.AxisX, sp.AxisY}, Size: [2]int{sp.Width, sp.Height}}
+		}
+	}
+	for n, file := range res.Fonts {
+		f := loadFont(file, fsys)
+		if f != nil {
+			v.fonts[n] = f
+		}
+	}
+	return v
+}
+
+// Lifebar is the lifebar the view composes.
+func (v *View) Lifebar() *lifebar.Lifebar { return v.lb }
+
+// SheetPath is the path, in the file system given to Open, of the lifebar's
+// sprite sheet; "" when it has none. The sprites of a list are in it.
+func (v *View) SheetPath() string { return v.path }
+
+// HasCalls reports a lifebar drawing its own round, fight and KO calls.
+func (v *View) HasCalls() bool {
+	r := &v.lb.Round
+	return drawable(&r.RoundDefault) || drawable(&r.Fight) || drawable(&r.Ko)
+}
+
+// GlyphPixels is the pixels of the glyph of r in bank of lifebar font font,
+// W x H straight-alpha RGBA, the page's way to resolve an OpGlyph. ok is false
+// for a font that did not load or a glyph it lacks.
+func (v *View) GlyphPixels(font, bank int, r rune) (pixels []color.RGBA, w, h int, ok bool) {
+	f := v.fonts[font]
+	if f == nil {
+		return nil, 0, 0, false
+	}
+	g := f.bank(bank)[r]
+	if g == nil {
+		return nil, 0, 0, false
+	}
+	return g.pixels, g.w, g.h, true
+}
+
+// SpritePixels is the pixels of sprite group, image of the lifebar's sheet,
+// read from fsys, in the sheet's own palette.
+func (v *View) SpritePixels(fsys fs.FS, group, image int) (pixels []color.RGBA, w, h int, err error) {
+	if v.path == "" {
+		return nil, 0, 0, errors.New("the lifebar has no sprite sheet")
+	}
+	data, err := fs.ReadFile(fsys, v.path)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	return sff.ResolveSpritePixels(bytes.NewReader(data), group, image, nil)
+}
+
+// Reset makes the next Draw start the meters again, as a new match does.
+func (v *View) Reset() { v.tick = -1 }
+
+// screen is where the lifebar lands in the 320x240 view (Ikemen GO's
+// fightscreen scale and offset for that game size).
+func (v *View) screen() lifebar.Screen {
+	return v.lb.Screen([2]int{Width, Height}, [2]int{Width, Height})
+}
+
+// Draw fills l with the lifebar showing s at tick: the bars and texts, then
+// the faces, win icons, combo counters and calls. The life meters keep their
+// state between calls and step once per tick since the last one, with the lives
+// s holds for all of them, so a match drawn every tick and a viewer drawn at the
+// ticks of its clock both trail the same way; a tick that goes back, or the
+// first one, starts the meters full as a new round does. The trailing life
+// freezes when a fighter's life drops, as Ikemen GO's does on a hit.
+func (v *View) Draw(l *List, s *State, tick int) {
+	v.collect(s)
+	v.step(tick, &v.fr)
+	v.paint(l, tick, &v.fr, s.Seconds)
+	v.addFaces(tick, &s.Faces)
+	v.addWinIcons(s, tick)
+	v.addCombos(s, tick)
+	v.addCalls(s)
+}
+
+// step advances the life meters once per simulated tick since the last call;
+// a tick going back means a new round, which starts full.
+func (v *View) step(tick int, fr *frame) {
+	if tick == v.tick {
+		return
+	}
+	steps := 1
+	if tick < v.tick || v.tick < 0 {
+		for i := range fr.meters {
+			fr.meters[i] = lifebar.NewMeter()
+			v.health[i] = fr.healthOf(i)
+		}
+	} else {
+		steps = tick - v.tick
+	}
+	for range steps {
+		v.stepMeters(fr)
+	}
+	v.tick = tick
+}
+
+func (v *View) stepMeters(fr *frame) {
+	for side := range fr.sides {
+		sf := &fr.sides[side]
+		for k := range sf.count {
+			slot := SlotOf(side, k)
+			health := sf.bars[k].health
+			// A drop in life stands in for Ikemen GO's getHit, which freezes the
+			// trailing fill.
+			hit := health < v.health[slot]
+			life := &sf.layout.Life[slot]
+			mid := &life.Mid
+			fr.meters[slot].Step(*life, lifebar.LifeTick{Life: float32(LifeFraction(health, sf.bars[k].lifeMax)), GetHit: hit, HasMid: mid.HasAnim || mid.HasSprite})
+			v.health[slot] = health
+		}
+	}
+}
+
+// sampleNames and sampleSeconds are the texts of the sample lifebar.
+var sampleNames = [2]string{"Player 1", "Player 2"}
+
+const sampleSeconds = 99
+
+// Sample fills l with the lifebar as a preview shows it: both life bars full,
+// the power bars empty, ticks into the animations.
+func (v *View) Sample(l *List, ticks int) {
+	var fr frame
+	for side := range fr.sides {
+		sf := &fr.sides[side]
+		sf.layout = v.layoutOf(Team{})
+		sf.count = 1
+		sf.bars[0] = seat{name: sampleNames[side], health: 1, lifeMax: 1, power: PowerLevel{Max: DefaultPowerMax}}
+		fr.meters[side] = lifebar.NewMeter()
+		fr.meters[side].Top = 1
+	}
+	v.paint(l, ticks, &fr, sampleSeconds)
+}
+
+// layoutOf is the layout the lifebar draws a side of team t with.
+func (v *View) layoutOf(t Team) lifebar.TeamLayout {
+	return v.lb.Layout(t.Mode, t.Size)
+}
+
+// paint adds the lifebar in Ikemen GO's order: layer by layer, life then
+// power, guard and stun bars, each one's backgrounds, trailing fill, front fill,
+// top (FightScreen.draw, fightscreen.go:5757), side by side and slot by slot.
+func (v *View) paint(l *List, ticks int, fr *frame, seconds int) {
+	l.reset()
+	v.out = l
+	s := v.screen()
+	for layer := range 3 {
+		for side := range fr.sides {
+			v.addLifeBars(s, fr, side, layer, ticks)
+		}
+		for side := range fr.sides {
+			v.addPowerBars(s, fr, side, layer, ticks)
+		}
+		for side := range fr.sides {
+			v.addGaugeBars(s, fr, side, layer, ticks, guardBars)
+		}
+		for side := range fr.sides {
+			v.addGaugeBars(s, fr, side, layer, ticks, stunBars)
+		}
+		for side := range fr.sides {
+			v.addNameBgs(s, fr, side, layer, ticks)
+		}
+		v.addElement(s, &v.lb.Time.Bg, v.lb.Time.Pos, layer, ticks)
+	}
+	v.addTexts(s, fr, seconds)
+	for layer := range 3 {
+		for side := range fr.sides {
+			sf := &fr.sides[side]
+			first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
+			for k := first; k != last; k += step {
+				n := &sf.layout.Name[SlotOf(side, k)]
+				v.addElement(s, &n.Top, n.Pos, layer, ticks)
+			}
+		}
+		v.addElement(s, &v.lb.Time.Top, v.lb.Time.Pos, layer, ticks)
+	}
+}
+
+// seatOrder is the order a side's slots are drawn in: the first one first, or
+// last when the layout puts the leader on top.
+func seatOrder(count int, leaderOnTop bool) (first, last, step int) {
+	if leaderOnTop {
+		return count - 1, -1, -1
+	}
+	return 0, count, 1
+}
+
+func (v *View) addLifeBars(s lifebar.Screen, fr *frame, side, layer, ticks int) {
+	sf := &fr.sides[side]
+	first, last, step := seatOrder(sf.count, sf.layout.Life[side].LeaderOnTop)
+	for k := first; k != last; k += step {
+		slot := SlotOf(side, k)
+		m := &fr.meters[slot]
+		life := &sf.layout.Life[slot]
+		var bar picked
+		bar.atRatio(&life.Bar, lifeRatio(sf.bars[k]))
+		f := fills{top: m.Top, mid: m.Mid, scale: life.ScaleFill}
+		if sf.bars[k].redOn {
+			f.red = redFill{on: true, life: life, health: sf.bars[k].health, redLife: sf.bars[k].redLife, lifeMax: sf.bars[k].lifeMax}
+		}
+		v.addBar(s, &bar, layer, ticks, f)
+	}
+}
+
+// addPowerBars adds side's power bars; a side sharing its power has only its
+// first one (fightscreen.go:5785). Each prints its counter and value texts
+// between its fills and its top (PowerBar.draw, fightscreen.go:1160-1262).
+func (v *View) addPowerBars(s lifebar.Screen, fr *frame, side, layer, ticks int) {
+	sf := &fr.sides[side]
+	first, last, step := seatOrder(sf.count, sf.layout.Power[side].LeaderOnTop)
+	for k := first; k != last; k += step {
+		if k != 0 && sf.sharedPower {
+			continue
+		}
+		p := sf.bars[k].power
+		pb := &sf.layout.Power[SlotOf(side, k)]
+		var bar picked
+		bar.atPower(&pb.Bar, int(min(p.Value, p.Max)), int(p.Max))
+		fill := float32(p.Fraction())
+		if pb.LevelBars {
+			fill = p.LevelFraction()
+		}
+		v.addBarBody(s, &bar, layer, ticks, fills{top: fill, mid: fill, scale: pb.ScaleFill})
+		v.addPowerTexts(s, pb, p, fill, layer)
+		v.addElement(s, &bar.bar.Top, bar.bar.Pos, layer, ticks)
+	}
+}
+
+// addPowerTexts adds a power bar's counter, the power over its rounding as the
+// level reached, and its value, the power over its own rounding or its
+// percentage of the max. Each is drawn when the base counter has a font, in the
+// text the counter's key picks (fightscreen.go:1229, 1250).
+func (v *View) addPowerTexts(s lifebar.Screen, pb *lifebar.PowerBar, p PowerLevel, fill float32, layer int) {
+	if pb.Counter.Font.No < 0 {
+		return
+	}
+	power := int(min(p.Value, p.Max))
+	limit := int(p.Max)
+	counter := pb.CounterText(power, limit)
+	if counter.Layout.LayerNo == layer {
+		v.addText(s, &counter, pb.Pos, strings.Replace(counter.Text, "%i", strconv.Itoa(power/pb.CounterRounding), 1))
+	}
+	value := pb.ValueText(power, limit)
+	if value.Font.No < 0 || value.Layout.LayerNo != layer {
+		return
+	}
+	text := strings.Replace(value.Text, "%d", strconv.Itoa(power/pb.ValueRounding), 1)
+	text = strings.Replace(text, "%p", strconv.Itoa(int(math.Round(float64(fill)*100))), 1)
+	v.addText(s, &value, pb.Pos, text)
+}
+
+// addNameBgs adds the backgrounds of side's names, and of its Turns
+// teammates' names.
+func (v *View) addNameBgs(s lifebar.Screen, fr *frame, side, layer, ticks int) {
+	sf := &fr.sides[side]
+	first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
+	for k := first; k != last; k += step {
+		n := &sf.layout.Name[SlotOf(side, k)]
+		if k == 0 {
+			mates, count := sf.teammates(n.Teammate.KoHide, n.Teammate.Pos, n.Teammate.Spacing)
+			for _, mate := range mates[:count] {
+				v.addElement(s, &n.Teammate.Bg, mate.pos, layer, ticks)
+			}
+		}
+		v.addElement(s, &n.Bg, n.Pos, layer, ticks)
+	}
+}
+
+// lifeRatio is s's life over its max life, in float32 as Ikemen GO computes
+// it for the bar variants (fightscreen.go:556); 0 without a max life.
+func lifeRatio(s seat) float32 {
+	if s.lifeMax <= 0 {
+		return 0
+	}
+	return float32(s.health) / float32(s.lifeMax)
+}
+
+func (v *View) addClip(r lifebar.Rect) {
+	v.out.Ops = append(v.out.Ops, Op{Kind: OpClip, X: float32(r.X), Y: float32(r.Y), W: float32(r.W), H: float32(r.H)})
+}
+
+func (v *View) addBar(s lifebar.Screen, b *picked, layer, ticks int, f fills) {
+	v.addBarBody(s, b, layer, ticks, f)
+	v.addElement(s, &b.bar.Top, b.bar.Pos, layer, ticks)
+}
+
+// fills is how full a bar's front fill (top) and trailing fill (mid) are, 0 to
+// 1, and whether the bar shows them by scaling its sprites (scalefill) instead
+// of clipping them. red is the red life a life bar shows with them, if any.
+type fills struct {
+	top, mid float32
+	scale    bool
+	red      redFill
+}
+
+// addBarBody adds a bar's backgrounds and fills, all but its top.
+func (v *View) addBarBody(s lifebar.Screen, b *picked, layer, ticks int, f fills) {
+	v.addElement(s, b.bg0(), b.bar.Pos, layer, ticks)
+	v.addElement(s, b.bg1(), b.bar.Pos, layer, ticks)
+	v.addElement(s, b.bg2(), b.bar.Pos, layer, ticks)
+	if b.bar.Mid.Layout.LayerNo == layer || b.front().Layout.LayerNo == layer || f.red.layer() == layer {
+		v.addFills(s, b, layer, ticks, f)
+	}
+}
+
+// addFills adds the red life, then the trailing fill clipped to mid, then the
+// front fill clipped to top. With scalefill all are clipped to the full range
+// and their sprites scaled along it by their fill (LifeBar.draw, fightscreen.go:
+// 721, 748-753).
+func (v *View) addFills(s lifebar.Screen, b *picked, layer, ticks int, f fills) {
+	front, trail := b.bar.Clips(s, f.top, f.mid)
+	mid, top := &b.bar.Mid, b.front()
+	var scaledMid, scaledTop lifebar.Element
+	if f.scale {
+		front, _ = b.bar.Clips(s, 1, 1)
+		trail = front
+		scaledMid, scaledTop = scaledAlong(b.bar, mid, f.mid), scaledAlong(b.bar, top, f.top)
+		mid, top = &scaledMid, &scaledTop
+	}
+	if f.red.on {
+		v.addRed(s, b, f, layer, ticks)
+	}
+	v.addClip(trail)
+	v.addElement(s, mid, b.bar.Pos, layer, ticks)
+	v.addClip(front)
+	v.addElement(s, top, b.bar.Pos, layer, ticks)
+	v.out.Ops = append(v.out.Ops, Op{Kind: OpNoClip})
+}
+
+// scaledAlong is e with its sprite scaled by fill along b's range: its height
+// for a range on y, its width otherwise. Drawn at fill 0 it would be nothing.
+func scaledAlong(b *lifebar.Bar, e *lifebar.Element, fill float32) lifebar.Element {
+	axis := 0
+	if b.RangeY != [2]int{} {
+		axis = 1
+	}
+	scaled := *e
+	scaled.Layout.Scale[axis] *= fill
+	return scaled
+}
+
+func (v *View) addElement(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer, ticks int) {
+	if e.Layout.LayerNo != layer {
+		return
+	}
+	fr, ok := v.lb.Frame(*e, ticks)
+	if !ok {
+		return
+	}
+	box, ok := v.sheet[spriteID{fr.Group, fr.Image}]
+	if !ok {
+		return
+	}
+	p := s.Place(*e, fr, box, pos)
+	v.out.Ops = append(v.out.Ops, Op{Kind: OpSprite, Group: fr.Group, Image: fr.Image, X: float32(p.X), Y: float32(p.Y), W: float32(p.W), H: float32(p.H), FlipX: p.FlipX})
+}
+
+// addTexts adds the names and the timer where the lifebar places them, in the
+// lifebar's own font, else the built-in one. The timer prints the seconds left
+// as they are, "o" without a time limit (FightScreenTime.draw, fightscreen.go:
+// 2436-2441).
+func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds int) {
+	for side := range fr.sides {
+		sf := &fr.sides[side]
+		first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
+		for k := first; k != last; k += step {
+			n := &sf.layout.Name[SlotOf(side, k)]
+			if k == 0 && n.Teammate.Name.Font.No >= 0 {
+				mates, count := sf.teammates(n.Teammate.KoHide, n.Teammate.Pos, n.Teammate.Spacing)
+				for _, mate := range mates[:count] {
+					v.addText(s, &n.Teammate.Name, mate.pos, sf.members[mate.member].name)
+				}
+			}
+			if n.Name.Font.No >= 0 {
+				v.addText(s, &n.Name, n.Pos, sf.bars[k].name)
+			}
+		}
+	}
+	if v.lb.Time.Counter.Font.No >= 0 {
+		timer := "o"
+		points := math.MaxInt // the highest counterN. shows without a time limit
+		if seconds != NoTimeLimit {
+			timer = strconv.Itoa(seconds)
+			points = seconds
+		}
+		counter := lifebar.PickTextPoints(v.lb.Time.Counter, v.lb.Time.CounterVariants, points)
+		v.addText(s, &counter, v.lb.Time.Pos, timer)
+	}
+}

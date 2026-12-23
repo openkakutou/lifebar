@@ -283,6 +283,9 @@ func TestLoadFiles_LoadsTheSpritesOfABitmapV2FontBesideItsDef(t *testing.T) {
 	if font.V2 == nil || len(font.V2.Banks) == 0 || len(font.V2.Sprites) == 0 {
 		t.Errorf("Fonts[1] = %+v", font)
 	}
+	if font.SpritePath != "lb/font/bitmap-font.sff" {
+		t.Errorf("SpritePath = %q, want lb/font/bitmap-font.sff", font.SpritePath)
+	}
 }
 
 func TestLoadFiles_FindsTheSpritesOfAV2FontInARootFontFolder(t *testing.T) {
@@ -296,6 +299,9 @@ func TestLoadFiles_FindsTheSpritesOfAV2FontInARootFontFolder(t *testing.T) {
 	}
 	if res.Fonts[1].V2 == nil || len(res.Fonts[1].V2.Banks) == 0 {
 		t.Errorf("Fonts[1] = %+v", res.Fonts[1])
+	}
+	if res.Fonts[1].SpritePath != "data/font/bitmap-font.sff" {
+		t.Errorf("SpritePath = %q, want data/font/bitmap-font.sff", res.Fonts[1].SpritePath)
 	}
 }
 

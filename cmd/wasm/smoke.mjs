@@ -285,6 +285,37 @@ assertEqual(
 );
 lifebarApi.closeView(effects.view);
 
+// A message of the [Action] section slides in from twice start.x and halves its way each tick: a sprite
+// message of team 1 at 100,50 is at 100-40 = 60 at its first tick and 100-5 = 95 at the fourth (the
+// numbers view's Go tests pin); a state without messages draws none, and a file without [Action] drops them.
+const actionDef = new TextEncoder().encode(
+	"[Info]\nlocalcoord = 320,240\n[Files]\nsff = tiny.sff\n" +
+		"[Action]\nteam1.pos = 100,50\nteam1.start.x = -40\nteam1.showspeed = 2\n",
+);
+const messages = lifebarApi.openView("lb/fight.def", { "lb/fight.def": actionDef, "lb/tiny.sff": sffBytes });
+const message = { start: 0, hasSprite: true, sprite: [9000, 0] };
+const spritesAt = (view, stateJSON, tick) => JSON.parse(lifebarApi.composeView(view, stateJSON, tick).list).ops.filter((op) => op[0] === 0);
+const messageState = JSON.stringify({ seconds: 10, messages: [[message], []] });
+assertEqual(
+	spritesAt(messages.view, messageState, 0),
+	[[0, 9000, 0, 60, 50, 25, 25, 0]],
+	"composeView: a sprite message of team 1 is at pos plus twice start.x halved at its first tick",
+);
+assertEqual(
+	spritesAt(messages.view, messageState, 3),
+	[[0, 9000, 0, 95, 50, 25, 25, 0]],
+	"composeView: a message is at 95 at its fourth tick",
+);
+assertEqual(spritesAt(messages.view, state, 3), [], "composeView: a state without messages draws none");
+lifebarApi.closeView(messages.view);
+const noAction = lifebarApi.openView("lb/fight.def", { "lb/fight.def": viewDef, "lb/tiny.sff": sffBytes });
+assertEqual(
+	JSON.parse(lifebarApi.composeView(noAction.view, state, 3).list).ops,
+	JSON.parse(lifebarApi.composeView(noAction.view, messageState, 3).list).ops,
+	"composeView: a lifebar without [Action] draws no message",
+);
+lifebarApi.closeView(noAction.view);
+
 const withoutFont = lifebarApi.openView("lb/fight.def", { "lb/fight.def": viewDef, "lb/tiny.sff": sffBytes });
 assert(withoutFont.error === null, "openView: a font missing from the files does not stop the lifebar opening");
 const problems = JSON.parse(withoutFont.info).problems;

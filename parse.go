@@ -128,6 +128,7 @@ func Parse(src string) (Lifebar, []Warning) {
 			readSection(r, &lb, iniSection{keys: iniKeys{}})
 		}
 	}
+	lb.HasAction = read["action"]
 	r.fillTeamLayouts(&lb, read, src)
 	slices.SortFunc(warnings, func(a, b Warning) int { return a.Line - b.Line })
 	return lb, warnings
@@ -838,11 +839,17 @@ func (r reader) action(k iniKeys, team int) Action {
 	pre := fmt.Sprintf("team%d.", team)
 	a := Action{
 		Text:        text(k, pre+"text.", "", 2, 0),
+		Bg:          r.element(k, pre+"bg.", 2),
+		Front:       r.element(k, pre+"front.", 2),
 		DisplayTime: 90,
 		ShowSpeed:   8,
 		HideSpeed:   4,
 		Max:         8,
 	}
+	// The front is the message's sprite or animation (appendAction,
+	// fightscreen.go:6094-6095).
+	a.Front.HasSprite, a.Front.Sprite = false, SpriteRef{}
+	a.Front.HasAnim, a.Front.Anim = false, 0
 	k.ints(pre+"pos", &a.Pos[0], &a.Pos[1])
 	k.ints(pre+"spacing", &a.Spacing[0], &a.Spacing[1])
 	k.floats(pre+"start.x", &a.StartX)

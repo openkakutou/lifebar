@@ -181,6 +181,64 @@ type Shown struct {
 	Elapsed int  `json:"elapsed"`
 }
 
+// Refresh is what a message does when one equal to it is already shown (the
+// controller's refreshtype).
+type Refresh int
+
+// The refreshes. The zero value is the controller's default.
+const (
+	// RefreshReappear (refreshtype 2): the shown one takes the time of the new
+	// message and slides in again.
+	RefreshReappear Refresh = iota
+	// RefreshTimer (refreshtype 1): the shown one takes the time of the new
+	// message where it is.
+	RefreshTimer
+	// RefreshNone (refreshtype 0): the new message is added as another.
+	RefreshNone
+)
+
+// Message is one message of the lifebar's [Action] section, as the controller
+// that sent it gave it: nothing of it refers to the lifebar. A host adds one
+// to State.Messages for the side of the character that sent it when the
+// controller runs, in the order they come, Start being the tick of the
+// lifebar it ran at, and drops those of a round when the round ends. A sound
+// alone (no Text, sprite or animation) shows nothing and need not be added.
+// A message is shown from Start, slid in, held, slid out and gone by itself;
+// the host does not keep a list alive.
+type Message struct {
+	// Start is the tick the message came at, in the clock Draw is given.
+	Start int    `json:"start"`
+	Text  string `json:"text"`
+	// HasSprite and Sprite are the sprite of the lifebar's sheet to show,
+	// HasAnim and Anim an animation of the lifebar's own [Begin Action N]. A
+	// sprite or an animation of a character or of the common effects is not
+	// drawn (the lifebar holds neither).
+	HasSprite bool   `json:"hasSprite"`
+	Sprite    [2]int `json:"sprite"`
+	HasAnim   bool   `json:"hasAnim"`
+	Anim      int    `json:"anim"`
+	// NotTop puts the message after the others (the controller's top = 0),
+	// where it takes the top by default.
+	NotTop bool `json:"notTop"`
+	// Time is the ticks it holds once slid in, the lifebar's displaytime when
+	// not above 0; TimeMul multiplies it, 0 reading 1. A time of exactly 0
+	// (a message that never holds) cannot be given.
+	Time    int     `json:"time"`
+	TimeMul float64 `json:"timeMul"`
+	// The font, bank and alignment replace the section's when given, and the
+	// colour (red, green, blue, alpha, 0 to 255) replaces its font colour.
+	HasFontNo    bool   `json:"hasFontNo"`
+	FontNo       int    `json:"fontNo"`
+	HasFontBank  bool   `json:"hasFontBank"`
+	FontBank     int    `json:"fontBank"`
+	HasFontAlign bool   `json:"hasFontAlign"`
+	FontAlign    int    `json:"fontAlign"`
+	HasColor     bool   `json:"hasColor"`
+	Color        [4]int `json:"color"`
+	// Refresh is what to do with a copy shown.
+	Refresh Refresh `json:"refresh"`
+}
+
 // State is everything a lifebar shows of a match, as plain values: nothing in
 // it refers to a game or an engine, so a match, a viewer's sliders and a test
 // all fill the same thing.
@@ -202,4 +260,7 @@ type State struct {
 	Calls       [4]Shown `json:"calls"`
 	Winner      int      `json:"winner"`
 	WinnerNames []string `json:"winnerNames"`
+	// Messages are the [Action] messages of each side's round so far, in the
+	// order they came (see Message).
+	Messages [2][]Message `json:"messages"`
 }

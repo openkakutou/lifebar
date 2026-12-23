@@ -160,7 +160,9 @@ type View struct {
 	health [MaxPlayers]int
 	tick   int
 	placed []placed
-	out    *List
+	// live are the stacks of messages, kept to reuse their memory.
+	live [2][]liveMessage
+	out  *List
 }
 
 // ErrNoDef is the error of Open for a fight.def that cannot be read.
@@ -253,7 +255,7 @@ func (v *View) screen() lifebar.Screen {
 }
 
 // Draw fills l with the lifebar showing s at tick: the bars and texts, then
-// the faces, win icons, combo counters and calls. The life meters keep their
+// the faces, win icons, combo counters, [Action] messages and calls. The life meters keep their
 // state between calls and step once per tick since the last one, with the lives
 // s holds for all of them, so a match drawn every tick and a viewer drawn at the
 // ticks of its clock both trail the same way; a tick that goes back, or the
@@ -266,6 +268,7 @@ func (v *View) Draw(l *List, s *State, tick int) {
 	v.addFaces(tick, &s.Faces)
 	v.addWinIcons(s, tick)
 	v.addCombos(s, tick)
+	v.addMessages(s, tick)
 	v.addCalls(s)
 }
 

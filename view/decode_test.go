@@ -36,6 +36,14 @@ func fullState() State {
 		}
 	}
 	st.Sides[1].Team = Team{Mode: lifebar.Turns, Size: 3}
+	st.Messages = [2][]Message{
+		{{
+			Start: 120, Text: "First \"attack\"", HasSprite: true, Sprite: [2]int{9, 3}, HasAnim: true, Anim: 7, NotTop: true,
+			Time: 45, TimeMul: 1.5, HasFontNo: true, FontNo: 2, HasFontBank: true, FontBank: 1, HasFontAlign: true, FontAlign: -1,
+			HasColor: true, Color: [4]int{255, 200, 100, 50}, Refresh: RefreshNone,
+		}, {Start: 130, Text: "Counter hit", Refresh: RefreshTimer}},
+		{{Start: 7, Text: "é"}},
+	}
 	return st
 }
 
@@ -129,7 +137,8 @@ func TestDecodeState_TheErrorSaysWhereItStopped(t *testing.T) {
 	}
 }
 
-// Reading a state decodes no more than the few strings it holds.
+// Reading a state decodes no more than the few strings it holds, and the
+// messages' own.
 func TestDecodeState_AllocatesLittle(t *testing.T) {
 	data, err := json.Marshal(fullState())
 	if err != nil {
@@ -141,7 +150,7 @@ func TestDecodeState_AllocatesLittle(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	if got > 30 {
-		t.Errorf("%v allocations to read a state, want the 18 names and a few slices only", got)
+	if got > 40 {
+		t.Errorf("%v allocations to read a state, want the 18 names, the 3 messages and a few slices only", got)
 	}
 }

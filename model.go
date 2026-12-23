@@ -41,6 +41,9 @@ type Lifebar struct {
 	Combo   [2]Combo   `json:"combo"`
 	Round   Round      `json:"round"`
 	Action  [2]Action  `json:"action"`
+	// HasAction says the file has an [Action] section: without one, Ikemen GO
+	// drops every message (appendAction, fightscreen.go:6052).
+	HasAction bool `json:"hasAction"`
 	// Animations holds the [Begin Action N] blocks by number. A block that
 	// does not parse is left out and reported as a Warning; the others are
 	// kept. A block without frames holds the frames of the next block.
@@ -561,15 +564,22 @@ type Combo struct {
 	AutoAlign   bool    `json:"autoAlign"`   // true by default
 }
 
-// Action is an [Action] team. Its message definitions are not read yet.
+// Action is an [Action] team: where its messages stack, how they slide, and
+// the background, front and text each one is drawn with. A message gives the
+// front's sprite or animation, and its text, font and time (view.Message).
 //
 // The second team's StartX is mirrored across Localcoord as Ikemen GO derives
 // it at load (fightscreen.go:3094-3100).
 type Action struct {
-	Pos         [2]int  `json:"pos"`
-	Spacing     [2]int  `json:"spacing"`
-	StartX      float32 `json:"startX"`
-	Text        Text    `json:"text"`
+	Pos     [2]int  `json:"pos"`
+	Spacing [2]int  `json:"spacing"`
+	StartX  float32 `json:"startX"`
+	Text    Text    `json:"text"`
+	// Bg is drawn under each message. Front is the layout of its sprite or
+	// animation; it holds neither, since Ikemen GO ignores the spr and anim
+	// keys of the front and reads the message's.
+	Bg          Element `json:"bg"`
+	Front       Element `json:"front"`
 	DisplayTime int     `json:"displayTime"` // 90 by default
 	ShowSpeed   float32 `json:"showSpeed"`   // at least 1, 8 by default
 	HideSpeed   float32 `json:"hideSpeed"`   // 4 by default

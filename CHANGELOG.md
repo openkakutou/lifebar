@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-23
+
+### Added
+- The draw list carries the `[Action]` messages ("First attack", "Counter hit"): `State.Messages` holds, for each side, the messages the `lifebarAction` controller sent in the order they came (`view.Message`: start tick, text or sprite or animation, time, font, colour, refresh type), and `view` replays their stack to the tick drawn as Ikemen GO steps it: slide in, hold, slide out, stacking by `spacing`, `max`, copies refreshed, background, front and text. The state JSON gains `messages`; a state without messages gives the same list as before (decision 008).
+- `Action.Bg` and `Action.Front` (the layouts of a message's background and front) and `Lifebar.HasAction` (a lifebar without an `[Action]` section drops every message).
+
 ## [0.13.0] - 2026-12-23
 
 ### Added

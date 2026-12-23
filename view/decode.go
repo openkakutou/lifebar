@@ -370,6 +370,14 @@ func (d *decoder) state(s *State) {
 				}
 				d.skip()
 			})
+		case "messages":
+			d.array(func(i int) {
+				if i < len(s.Messages) {
+					d.messages(&s.Messages[i])
+					return
+				}
+				d.skip()
+			})
 		case "winner":
 			d.int(&s.Winner)
 		case "winnerNames":
@@ -573,6 +581,62 @@ func (d *decoder) shown(s *Shown) {
 			s.Call = Call(c)
 		case "elapsed":
 			d.int(&s.Elapsed)
+		default:
+			return false
+		}
+		return true
+	})
+}
+
+func (d *decoder) messages(into *[]Message) {
+	d.array(func(int) {
+		var m Message
+		d.message(&m)
+		*into = append(*into, m)
+	})
+}
+
+func (d *decoder) message(m *Message) {
+	d.object(func(key []byte) bool {
+		switch string(key) {
+		case "start":
+			d.int(&m.Start)
+		case "text":
+			d.string(&m.Text)
+		case "hasSprite":
+			d.bool(&m.HasSprite)
+		case "sprite":
+			d.ints(m.Sprite[:])
+		case "hasAnim":
+			d.bool(&m.HasAnim)
+		case "anim":
+			d.int(&m.Anim)
+		case "notTop":
+			d.bool(&m.NotTop)
+		case "time":
+			d.int(&m.Time)
+		case "timeMul":
+			d.float(&m.TimeMul)
+		case "hasFontNo":
+			d.bool(&m.HasFontNo)
+		case "fontNo":
+			d.int(&m.FontNo)
+		case "hasFontBank":
+			d.bool(&m.HasFontBank)
+		case "fontBank":
+			d.int(&m.FontBank)
+		case "hasFontAlign":
+			d.bool(&m.HasFontAlign)
+		case "fontAlign":
+			d.int(&m.FontAlign)
+		case "hasColor":
+			d.bool(&m.HasColor)
+		case "color":
+			d.ints(m.Color[:])
+		case "refresh":
+			var r int
+			d.int(&r)
+			m.Refresh = Refresh(r)
 		default:
 			return false
 		}

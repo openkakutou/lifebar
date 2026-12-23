@@ -1450,3 +1450,47 @@ func TestParse_ReadsXShearOfTheDefaultLifebarsBars(t *testing.T) {
 		t.Errorf("p2 front xshear = %v, want -3 (p2.front.xshear = -3, line 124)", got)
 	}
 }
+
+const actionSource = "[Info]\nlocalcoord = 320,240\n[Begin Action 400]\n400,0, 0,0, -1\n" +
+	"[Action]\n" +
+	"team1.bg.anim = 400\nteam1.bg.offset = 25,1\nteam1.bg.scale = 0.5,0.5\nteam1.bg.layerno = 1\n" +
+	"team1.front.spr = 9,9\nteam1.front.anim = 400\nteam1.front.offset = 3,4\n" +
+	"team2.bg.spr = 7,1\n"
+
+func TestParse_ReadsTheBackgroundAndFrontOfAMessage(t *testing.T) {
+	lb, _ := Parse(actionSource)
+
+	bg := lb.Action[0].Bg
+	if !bg.HasAnim || bg.Anim != 400 || bg.Layout.Offset != [2]float32{25, 1} || bg.Layout.Scale != [2]float32{0.5, 0.5} || bg.Layout.LayerNo != 1 {
+		t.Errorf("team 1 bg = %+v, want anim 400 at offset 25,1 scale 0.5 layer 1", bg)
+	}
+	if bg := lb.Action[1].Bg; !bg.HasSprite || bg.Sprite != (SpriteRef{Group: 7, Image: 1}) || bg.Layout.LayerNo != 2 {
+		t.Errorf("team 2 bg = %+v, want sprite 7,1 on the default layer 2", bg)
+	}
+}
+
+// Ikemen GO deletes the anim and spr keys of the front before it reads it
+// (appendAction, fightscreen.go:6094-6095): the message gives them.
+func TestParse_ReadsTheFrontOfAMessageWithoutItsSpriteOrAnim(t *testing.T) {
+	lb, _ := Parse(actionSource)
+
+	front := lb.Action[0].Front
+	if front.HasSprite || front.HasAnim {
+		t.Errorf("front = %+v, want neither a sprite nor an anim", front)
+	}
+	if front.Layout.Offset != [2]float32{3, 4} || front.Layout.LayerNo != 2 {
+		t.Errorf("front layout = %+v, want offset 3,4 on the default layer 2", front.Layout)
+	}
+}
+
+func TestParse_SaysWhetherTheFileHasAnActionSection(t *testing.T) {
+	with, _ := Parse(actionSource)
+	without, _ := Parse("[Info]\nlocalcoord = 320,240\n")
+
+	if !with.HasAction {
+		t.Error("HasAction = false for a file with [Action]")
+	}
+	if without.HasAction {
+		t.Error("HasAction = true for a file without [Action]")
+	}
+}

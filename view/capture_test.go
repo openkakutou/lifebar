@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -291,38 +292,8 @@ func runCapture(t *testing.T, c captureCase) {
 	if c.Background != "" {
 		background = crop(readPNG(t, c.Background))
 	}
-	sprites := map[spriteID]*bitmap{}
-	glyphs := map[[3]int]*bitmap{}
 	sheet, port := portraitOf(t, c)
-	src := source{
-		sprite: func(group, image int) *bitmap {
-			id := spriteID{group, image}
-			if b, ok := sprites[id]; ok {
-				return b
-			}
-			px, w, h, err := v.SpritePixels(fsys, group, image)
-			if err != nil {
-				sprites[id] = nil
-				return nil
-			}
-			sprites[id] = &bitmap{w: w, h: h, px: px}
-			return sprites[id]
-		},
-		glyph: func(font, bank int, r rune) *bitmap {
-			id := [3]int{font, bank, int(r)}
-			if b, ok := glyphs[id]; ok {
-				return b
-			}
-			px, w, h, ok := v.GlyphPixels(font, bank, r)
-			if !ok {
-				glyphs[id] = nil
-				return nil
-			}
-			glyphs[id] = &bitmap{w: w, h: h, px: px}
-			return glyphs[id]
-		},
-		face: func(int) *bitmap { return sheet },
-	}
+	src := captureSource(v, fsys, sheet)
 	offsets := c.Offsets
 	if len(offsets) == 0 {
 		offsets = []int{0}
@@ -389,6 +360,42 @@ func runCapture(t *testing.T, c captureCase) {
 		offsetDraw(side, cropZone(bestPicture, zone), h+4)
 		offsetDraw(side, cropZone(realCrop, zone), 2*h+8)
 		writePNG(t, filepath.Join(c.Out, fmt.Sprintf("%s-%d.png", c.Name, c.Tick)), side)
+	}
+}
+
+// captureSource is where the reference painter finds the sprites of the
+// view's sheet in fsys and the glyphs of its fonts, and face for every portrait.
+func captureSource(v *View, fsys fs.FS, face *bitmap) source {
+	sprites := map[spriteID]*bitmap{}
+	glyphs := map[[3]int]*bitmap{}
+	return source{
+		sprite: func(group, image int) *bitmap {
+			id := spriteID{group, image}
+			if b, ok := sprites[id]; ok {
+				return b
+			}
+			px, w, h, err := v.SpritePixels(fsys, group, image)
+			if err != nil {
+				sprites[id] = nil
+				return nil
+			}
+			sprites[id] = &bitmap{w: w, h: h, px: px}
+			return sprites[id]
+		},
+		glyph: func(font, bank int, r rune) *bitmap {
+			id := [3]int{font, bank, int(r)}
+			if b, ok := glyphs[id]; ok {
+				return b
+			}
+			px, w, h, ok := v.GlyphPixels(font, bank, r)
+			if !ok {
+				glyphs[id] = nil
+				return nil
+			}
+			glyphs[id] = &bitmap{w: w, h: h, px: px}
+			return glyphs[id]
+		},
+		face: func(int) *bitmap { return face },
 	}
 }
 

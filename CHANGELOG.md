@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-23
+
+### Added
+- The timer's texts for a number of seconds left (`counterN.` of `[Time]`) are read: the default lifebar of Ikemen GO shrinks its timer this way from 11 seconds up.
+
 ## [0.10.1] - 2026-12-22
 
 ### Fixed

@@ -775,10 +775,11 @@ func (r reader) winIcon(k iniKeys, pre string) WinIcon {
 // time is readFightScreenTime (fightscreen.go:2405).
 func (r reader) time(k iniKeys) Time {
 	t := Time{
-		Counter:        text(k, "counter.", "", 0, 0),
-		Bg:             r.element(k, "bg.", 0),
-		Top:            r.element(k, "top.", 0),
-		FramesPerCount: 60,
+		Counter:         text(k, "counter.", "", 0, 0),
+		CounterVariants: textVariants(k, "", "counter", ""),
+		Bg:              r.element(k, "bg.", 0),
+		Top:             r.element(k, "top.", 0),
+		FramesPerCount:  60,
 	}
 	k.ints("pos", &t.Pos[0], &t.Pos[1])
 	k.ints("framespercount", &t.FramesPerCount)

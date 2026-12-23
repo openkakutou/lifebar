@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -1397,5 +1398,28 @@ func TestLoad_ZeroPaddedValueTextAloneKeepsTheDefaultText(t *testing.T) {
 	got := lb.Life[0].ValueVariants
 	if len(got) != 1 || got[0].From != 50 || got[0].Text.Text != "%d" {
 		t.Errorf("ValueVariants = %+v, want one from 50 with the default text", got)
+	}
+}
+
+// fightscreen.go:2409-2412, 2435-2450: [Time] counterN. are texts that replace
+// the counter when the seconds left reach N, the highest reached winning; the
+// default fight.def shrinks its timer this way from 11 seconds up.
+func TestLoad_ReadsTheTimeCounterVariants(t *testing.T) {
+	lb, _ := Parse("[Time]\n" +
+		"counter.scale = 2,2\n" +
+		"counter10.scale = 3,3\n" +
+		"counter11.scale = 4,4\n" +
+		"counter1.offset = 0,5\n")
+	var got []int
+	for _, v := range lb.Time.CounterVariants {
+		got = append(got, v.From)
+	}
+	if want := []int{1, 10, 11}; !slices.Equal(got, want) {
+		t.Fatalf("variants from %v, want %v", got, want)
+	}
+	for points, want := range map[int]float32{0: 2, 1: 1, 9: 1, 10: 3, 11: 4, 97: 4} {
+		if got := PickTextPoints(lb.Time.Counter, lb.Time.CounterVariants, points).Layout.Scale[0]; got != want {
+			t.Errorf("seconds left %d: counter scale %v, want %v", points, got, want)
+		}
 	}
 }

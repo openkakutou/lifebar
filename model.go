@@ -530,6 +530,9 @@ type Time struct {
 	Bg             Element `json:"bg"`
 	Top            Element `json:"top"`
 	FramesPerCount int     `json:"framesPerCount"` // 60 by default
+	// CounterVariants are the counterN. texts, in rising order: the one of the
+	// highest N the seconds left reach replaces Counter (see PickTextPoints).
+	CounterVariants []TextVariant `json:"counterVariants"`
 }
 
 // Combo is a [Combo] team.

@@ -265,6 +265,26 @@ assertError(lifebarApi.composeView(opened.view, JSON.stringify({ sides: [{ team:
 assertError(lifebarApi.composeView(opened.view, "{", 2), "list", "composeView: malformed state");
 assertError(lifebarApi.composeView(9999, state, 0), "list", "composeView: an unknown view");
 
+// A palette effect, a slant and a blend ride on the sprite's op: an element with palfx.add and xshear,
+// at a tick the effect has stepped (tick 5), is a tint op, the sprite with its two shifts, and the lifting op.
+const effectsDef = new TextEncoder().encode(
+	"[Info]\nlocalcoord = 320,240\n[Files]\nsff = tiny.sff\n" +
+		"[Lifebar]\np1.pos = 8,8\np1.bg0.spr = 9000,0\np1.bg0.xshear = 2\np1.bg0.palfx.add = 51,0,0\n",
+);
+const effects = lifebarApi.openView("lb/fight.def", { "lb/fight.def": effectsDef, "lb/tiny.sff": sffBytes });
+const effectsList = JSON.parse(lifebarApi.composeView(effects.view, state, 5).list);
+assertEqual(
+	effectsList.ops.slice(0, 3),
+	[[6, 0, 0, 0, 0.2, 0, 0, 1, 1, 1], [0, 9000, 0, 8, 8, 25, 25, 0, 0, -50], [7]],
+	"composeView: a palfx and an xshear are a tint op around the sprite, which ends with the shifts of its top and bottom",
+);
+assertEqual(
+	JSON.parse(lifebarApi.composeView(effects.view, state, 0).list).ops[0],
+	[0, 9000, 0, 8, 8, 25, 25, 0, 0, -50],
+	"composeView: before its first step the palfx adds no tint op, the slant stays",
+);
+lifebarApi.closeView(effects.view);
+
 const withoutFont = lifebarApi.openView("lb/fight.def", { "lb/fight.def": viewDef, "lb/tiny.sff": sffBytes });
 assert(withoutFont.error === null, "openView: a font missing from the files does not stop the lifebar opening");
 const problems = JSON.parse(withoutFont.info).problems;

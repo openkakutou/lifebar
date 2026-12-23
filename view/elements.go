@@ -34,11 +34,11 @@ func (v *View) addCombos(st *State, ticks int) {
 		}
 		hits := strconv.Itoa(c.Hits)
 		if co.Counter.Font.No >= 0 {
-			v.addText(s, &co.Counter, pos, strings.Replace(co.Counter.Text, "%i", hits, 1))
+			v.addText(s, &co.Counter, pos, strings.Replace(co.Counter.Text, "%i", hits, 1), ticks)
 		}
 		if co.Text.Font.No >= 0 {
 			text := strings.Replace(co.Text.Text, "%i", hits, 1)
-			v.addText(s, &co.Text, pos, strings.Replace(text, "%d", strconv.Itoa(c.Damage), 1))
+			v.addText(s, &co.Text, pos, strings.Replace(text, "%d", strconv.Itoa(c.Damage), 1), ticks)
 		}
 		for layer := range 3 {
 			v.addElement(s, &co.Top, pos, layer, ticks)
@@ -162,7 +162,7 @@ func (v *View) addWinIcons(st *State, ticks int) {
 			}
 		}
 		if len(wins) > wi.UseIconUpTo && wi.Counter.Font.No >= 0 {
-			v.addText(s, &wi.Counter, wi.Pos, strings.Replace(wi.Counter.Text, "%i", strconv.Itoa(len(wins)), 1))
+			v.addText(s, &wi.Counter, wi.Pos, strings.Replace(wi.Counter.Text, "%i", strconv.Itoa(len(wins)), 1), ticks)
 		}
 	}
 }
@@ -181,7 +181,7 @@ func (v *View) addCalls(st *State) {
 			v.addElement(s, &a.Element, pos, layer, shown.Elapsed)
 		}
 		if a.Text.Text != "" {
-			v.addText(s, &a.Text, pos, callText(a.Text.Text, st.Round, st.WinnerNames))
+			v.addText(s, &a.Text, pos, callText(a.Text.Text, st.Round, st.WinnerNames), shown.Elapsed)
 		}
 	}
 }

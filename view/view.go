@@ -52,6 +52,20 @@ const (
 	OpClip
 	// OpNoClip lifts the clip.
 	OpNoClip
+	// OpTint applies List.Tints[Effect] to the sprites and glyphs that follow,
+	// until OpNoTint: the palette effect of the element or text drawn next.
+	OpTint
+	// OpNoTint lifts the tint.
+	OpNoTint
+	// OpBlend mixes the sprites and glyphs that follow with Blend, until OpNoBlend.
+	OpBlend
+	// OpNoBlend lifts the blend.
+	OpNoBlend
+	// OpShift draws sprite Group, Image of a bar's shift element into X, Y, W,
+	// H, as OpSprite does; it is only meant to be drawn under the OpBlend that
+	// precedes it, which is why it has a code of its own: a painter that applies
+	// no blend skips it instead of covering the bar with it.
+	OpShift
 )
 
 // Op is one thing to draw, in pixels of the 320x240 view; FlipX mirrors a
@@ -66,6 +80,14 @@ type Op struct {
 	Font, Bank   int
 	Rune         rune
 	Text         int
+	// ShearTop and ShearBottom slant a sprite or a glyph: the top corners of
+	// its box move by ShearTop along x, the bottom ones by ShearBottom. Both 0
+	// is the box as it is.
+	ShearTop, ShearBottom float32
+	// Effect is the index in List.Tints of an OpTint's effect.
+	Effect int
+	// Blend is an OpBlend's blend.
+	Blend lifebar.Blend
 }
 
 // List is a frame's ops in paint order, later on top. Drawing into a List
@@ -74,11 +96,14 @@ type Op struct {
 type List struct {
 	Ops   []Op
 	Texts []string
+	// Tints are the palette effects of the OpTint ops, by Op.Effect.
+	Tints []lifebar.Tint
 }
 
 func (l *List) reset() {
 	l.Ops = l.Ops[:0]
 	l.Texts = l.Texts[:0]
+	l.Tints = l.Tints[:0]
 }
 
 // PowerLevel is a fighter's power and its power cap.
@@ -332,7 +357,7 @@ func (v *View) paint(l *List, ticks int, fr *frame, seconds int) {
 		}
 		v.addElement(s, &v.lb.Time.Bg, v.lb.Time.Pos, layer, ticks)
 	}
-	v.addTexts(s, fr, seconds)
+	v.addTexts(s, fr, seconds, ticks)
 	for layer := range 3 {
 		for side := range fr.sides {
 			sf := &fr.sides[side]
@@ -364,7 +389,7 @@ func (v *View) addLifeBars(s lifebar.Screen, fr *frame, side, layer, ticks int) 
 		life := &sf.layout.Life[slot]
 		var bar picked
 		bar.atRatio(&life.Bar, lifeRatio(sf.bars[k]))
-		f := fills{top: m.Top, mid: m.Mid, scale: life.ScaleFill}
+		f := fills{top: m.Top, mid: m.Mid, scale: life.ScaleFill, shift: &life.Shift, shiftFill: lifeRatio(sf.bars[k]), midShift: life.MidShift}
 		if sf.bars[k].redOn {
 			f.red = redFill{on: true, life: life, health: sf.bars[k].health, redLife: sf.bars[k].redLife, lifeMax: sf.bars[k].lifeMax}
 		}
@@ -390,8 +415,8 @@ func (v *View) addPowerBars(s lifebar.Screen, fr *frame, side, layer, ticks int)
 		if pb.LevelBars {
 			fill = p.LevelFraction()
 		}
-		v.addBarBody(s, &bar, layer, ticks, fills{top: fill, mid: fill, scale: pb.ScaleFill})
-		v.addPowerTexts(s, pb, p, fill, layer)
+		v.addBarBody(s, &bar, layer, ticks, fills{top: fill, mid: fill, scale: pb.ScaleFill, shift: &pb.Shift, shiftFill: fill})
+		v.addPowerTexts(s, pb, p, fill, layer, ticks)
 		v.addElement(s, &bar.bar.Top, bar.bar.Pos, layer, ticks)
 	}
 }
@@ -400,7 +425,7 @@ func (v *View) addPowerBars(s lifebar.Screen, fr *frame, side, layer, ticks int)
 // level reached, and its value, the power over its own rounding or its
 // percentage of the max. Each is drawn when the base counter has a font, in the
 // text the counter's key picks (fightscreen.go:1229, 1250).
-func (v *View) addPowerTexts(s lifebar.Screen, pb *lifebar.PowerBar, p PowerLevel, fill float32, layer int) {
+func (v *View) addPowerTexts(s lifebar.Screen, pb *lifebar.PowerBar, p PowerLevel, fill float32, layer, ticks int) {
 	if pb.Counter.Font.No < 0 {
 		return
 	}
@@ -408,7 +433,7 @@ func (v *View) addPowerTexts(s lifebar.Screen, pb *lifebar.PowerBar, p PowerLeve
 	limit := int(p.Max)
 	counter := pb.CounterText(power, limit)
 	if counter.Layout.LayerNo == layer {
-		v.addText(s, &counter, pb.Pos, strings.Replace(counter.Text, "%i", strconv.Itoa(power/pb.CounterRounding), 1))
+		v.addText(s, &counter, pb.Pos, strings.Replace(counter.Text, "%i", strconv.Itoa(power/pb.CounterRounding), 1), ticks)
 	}
 	value := pb.ValueText(power, limit)
 	if value.Font.No < 0 || value.Layout.LayerNo != layer {
@@ -416,7 +441,7 @@ func (v *View) addPowerTexts(s lifebar.Screen, pb *lifebar.PowerBar, p PowerLeve
 	}
 	text := strings.Replace(value.Text, "%d", strconv.Itoa(power/pb.ValueRounding), 1)
 	text = strings.Replace(text, "%p", strconv.Itoa(int(math.Round(float64(fill)*100))), 1)
-	v.addText(s, &value, pb.Pos, text)
+	v.addText(s, &value, pb.Pos, text, ticks)
 }
 
 // addNameBgs adds the backgrounds of side's names, and of its Turns
@@ -461,6 +486,11 @@ type fills struct {
 	top, mid float32
 	scale    bool
 	red      redFill
+	// shift is the bar's shift element, drawn over the front fill at the bar's
+	// level, shiftFill, and over the trailing fill too when midShift (nil: none).
+	shift     *lifebar.Element
+	shiftFill float32
+	midShift  bool
 }
 
 // addBarBody adds a bar's backgrounds and fills, all but its top.
@@ -492,9 +522,25 @@ func (v *View) addFills(s lifebar.Screen, b *picked, layer, ticks int, f fills) 
 	}
 	v.addClip(trail)
 	v.addElement(s, mid, b.bar.Pos, layer, ticks)
+	if f.shift != nil && f.midShift {
+		shift := scaledIf(f.scale, b.bar, f.shift, f.mid)
+		v.addShift(s, &shift, b.bar.Pos, layer, ticks, f.shiftFill)
+	}
 	v.addClip(front)
 	v.addElement(s, top, b.bar.Pos, layer, ticks)
+	if f.shift != nil {
+		shift := scaledIf(f.scale, b.bar, f.shift, f.top)
+		v.addShift(s, &shift, b.bar.Pos, layer, ticks, f.shiftFill)
+	}
 	v.out.Ops = append(v.out.Ops, Op{Kind: OpNoClip})
+}
+
+// scaledIf is e scaled along b by fill when scale, else e.
+func scaledIf(scale bool, b *lifebar.Bar, e *lifebar.Element, fill float32) lifebar.Element {
+	if scale {
+		return scaledAlong(b, e, fill)
+	}
+	return *e
 }
 
 // scaledAlong is e with its sprite scaled by fill along b's range: its height
@@ -510,6 +556,24 @@ func scaledAlong(b *lifebar.Bar, e *lifebar.Element, fill float32) lifebar.Eleme
 }
 
 func (v *View) addElement(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer, ticks int) {
+	v.addSprite(s, e, pos, layer, ticks, OpSprite, nil)
+}
+
+// addShift adds the shift element e of a bar filled to fill, in the blend the
+// fill gives it instead of its frame's (LifeBar.step, fightscreen.go:566-568).
+// A fill that gives it nothing to add draws nothing.
+func (v *View) addShift(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer, ticks int, fill float32) {
+	blend := lifebar.ShiftBlend(fill)
+	if blend.Src == 0 && blend.Dst == 255 {
+		return
+	}
+	v.addSprite(s, e, pos, layer, ticks, OpShift, &blend)
+}
+
+// addSprite adds the sprite e shows at ticks, of kind (OpSprite or OpShift),
+// slanted, between the op of its palette effect and the one of its blend: the
+// frame's, or forced when one is given.
+func (v *View) addSprite(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer, ticks int, kind Kind, forced *lifebar.Blend) {
 	if e.Layout.LayerNo != layer {
 		return
 	}
@@ -522,14 +586,58 @@ func (v *View) addElement(s lifebar.Screen, e *lifebar.Element, pos [2]int, laye
 		return
 	}
 	p := s.Place(*e, fr, box, pos)
-	v.out.Ops = append(v.out.Ops, Op{Kind: OpSprite, Group: fr.Group, Image: fr.Image, X: float32(p.X), Y: float32(p.Y), W: float32(p.W), H: float32(p.H), FlipX: p.FlipX})
+	op := Op{Kind: kind, Group: fr.Group, Image: fr.Image, X: float32(p.X), Y: float32(p.Y), W: float32(p.W), H: float32(p.H), FlipX: p.FlipX}
+	top, bottom := s.Shear(e.Layout, box.Axis[1], p)
+	op.ShearTop, op.ShearBottom = float32(top), float32(bottom)
+	blend := lifebar.ParseBlend(string(fr.Blend))
+	if forced != nil {
+		blend = *forced
+	}
+	tinted := v.beginTint(e.PalFX.Tint(ticks))
+	blended := v.beginBlend(blend)
+	v.out.Ops = append(v.out.Ops, op)
+	v.endBlend(blended)
+	v.endTint(tinted)
+}
+
+// beginTint adds the op that applies t to what follows, unless t leaves the
+// colours as they are, and reports whether it did.
+func (v *View) beginTint(t lifebar.Tint) bool {
+	if t.Neutral() {
+		return false
+	}
+	v.out.Tints = append(v.out.Tints, t)
+	v.out.Ops = append(v.out.Ops, Op{Kind: OpTint, Effect: len(v.out.Tints) - 1})
+	return true
+}
+
+func (v *View) endTint(begun bool) {
+	if begun {
+		v.out.Ops = append(v.out.Ops, Op{Kind: OpNoTint})
+	}
+}
+
+// beginBlend adds the op that mixes what follows with b, unless b draws it as
+// it is, and reports whether it did.
+func (v *View) beginBlend(b lifebar.Blend) bool {
+	if b.Plain() {
+		return false
+	}
+	v.out.Ops = append(v.out.Ops, Op{Kind: OpBlend, Blend: b})
+	return true
+}
+
+func (v *View) endBlend(begun bool) {
+	if begun {
+		v.out.Ops = append(v.out.Ops, Op{Kind: OpNoBlend})
+	}
 }
 
 // addTexts adds the names and the timer where the lifebar places them, in the
 // lifebar's own font, else the built-in one. The timer prints the seconds left
 // as they are, "o" without a time limit (FightScreenTime.draw, fightscreen.go:
 // 2436-2441).
-func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds int) {
+func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds, ticks int) {
 	for side := range fr.sides {
 		sf := &fr.sides[side]
 		first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
@@ -538,11 +646,11 @@ func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds int) {
 			if k == 0 && n.Teammate.Name.Font.No >= 0 {
 				mates, count := sf.teammates(n.Teammate.KoHide, n.Teammate.Pos, n.Teammate.Spacing)
 				for _, mate := range mates[:count] {
-					v.addText(s, &n.Teammate.Name, mate.pos, sf.members[mate.member].name)
+					v.addText(s, &n.Teammate.Name, mate.pos, sf.members[mate.member].name, ticks)
 				}
 			}
 			if n.Name.Font.No >= 0 {
-				v.addText(s, &n.Name, n.Pos, sf.bars[k].name)
+				v.addText(s, &n.Name, n.Pos, sf.bars[k].name, ticks)
 			}
 		}
 	}
@@ -554,6 +662,6 @@ func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds int) {
 			points = seconds
 		}
 		counter := lifebar.PickTextPoints(v.lb.Time.Counter, v.lb.Time.CounterVariants, points)
-		v.addText(s, &counter, v.lb.Time.Pos, timer)
+		v.addText(s, &counter, v.lb.Time.Pos, timer, ticks)
 	}
 }

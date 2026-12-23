@@ -12,8 +12,7 @@ import (
 // Ikemen GO draws them (GuardBar.draw, StunBar.draw, LifeBar.draw,
 // fightscreen.go:1419-1530, 1692-1800, 700-800).
 // shortcut: the trailing fill of a guard or stun bar follows its front fill at
-// once, as a power bar's does here, and the shift and warn blends are not
-// applied; upgrade with the effects of decision 006.
+// once, as a power bar's does here.
 
 // redFill is a life bar's red life: the life it could win back, shown behind
 // the front fill.
@@ -62,7 +61,7 @@ func (v *View) addRed(s lifebar.Screen, b *picked, f fills, layer, ticks int) {
 	}
 	text := strings.Replace(value.Text, "%d", strconv.Itoa(f.red.redLife), 1)
 	text = strings.Replace(text, "%p", strconv.Itoa(int(math.Round(float64(fraction)*100))), 1)
-	v.addText(s, &value, b.bar.Pos, text)
+	v.addText(s, &value, b.bar.Pos, text, ticks)
 }
 
 // gaugeKind picks the guard or the stun bars of a layout and a fighter's
@@ -103,8 +102,8 @@ func (v *View) addGaugeBars(s lifebar.Screen, fr *frame, side, layer, ticks int,
 		points := gaugeFraction(g, reading)
 		var bar picked
 		bar.atRatio(&g.Bar, points)
-		v.addBarBody(s, &bar, layer, ticks, fills{top: points, mid: points, scale: g.ScaleFill})
-		v.addGaugeValue(s, g, reading, points, layer)
+		v.addBarBody(s, &bar, layer, ticks, fills{top: points, mid: points, scale: g.ScaleFill, shift: &g.Shift, shiftFill: points})
+		v.addGaugeValue(s, g, reading, points, layer, ticks)
 		upper := float32(g.WarnRange[0]) / 100
 		lower := float32(g.WarnRange[1]) / 100
 		if points <= upper && points >= lower {
@@ -128,7 +127,7 @@ func gaugeFraction(g *lifebar.GaugeBar, r Gauge) float32 {
 }
 
 // addGaugeValue adds a gauge's value text, %d the points and %p the percentage.
-func (v *View) addGaugeValue(s lifebar.Screen, g *lifebar.GaugeBar, r Gauge, points float32, layer int) {
+func (v *View) addGaugeValue(s lifebar.Screen, g *lifebar.GaugeBar, r Gauge, points float32, layer, ticks int) {
 	if g.Value.Font.No < 0 {
 		return
 	}
@@ -138,5 +137,5 @@ func (v *View) addGaugeValue(s lifebar.Screen, g *lifebar.GaugeBar, r Gauge, poi
 	}
 	text := strings.Replace(value.Text, "%d", strconv.Itoa(r.Points), 1)
 	text = strings.Replace(text, "%p", strconv.Itoa(int(math.Round(float64(points)*100))), 1)
-	v.addText(s, &value, g.Pos, text)
+	v.addText(s, &value, g.Pos, text, ticks)
 }

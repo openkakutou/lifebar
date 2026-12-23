@@ -1423,3 +1423,30 @@ func TestLoad_ReadsTheTimeCounterVariants(t *testing.T) {
 		}
 	}
 }
+
+func TestParse_ReadsXShearOfAnElement(t *testing.T) {
+	lb, _ := Parse("[Lifebar]\n" +
+		"p1.bg0.xshear = 3\n" +
+		"p2.bg0.xshear = -1.5\n")
+
+	if got := lb.Life[0].Bg0.Layout.XShear; got != 3 {
+		t.Errorf("p1 bg0 xshear = %v, want 3", got)
+	}
+	if got := lb.Life[1].Bg0.Layout.XShear; got != -1.5 {
+		t.Errorf("p2 bg0 xshear = %v, want -1.5", got)
+	}
+	if got := lb.Life[0].Front.Layout.XShear; got != 0 {
+		t.Errorf("p1 front xshear = %v, want 0 when the key is absent", got)
+	}
+}
+
+func TestParse_ReadsXShearOfTheDefaultLifebarsBars(t *testing.T) {
+	lb, _ := Parse(fixture(t, "ikemen-default-fight.def"))
+
+	if got := lb.Life[0].Front.Layout.XShear; got != 3 {
+		t.Errorf("p1 front xshear = %v, want 3 (p1.front.xshear = 3, line 87)", got)
+	}
+	if got := lb.Life[1].Front.Layout.XShear; got != -3 {
+		t.Errorf("p2 front xshear = %v, want -3 (p2.front.xshear = -3, line 124)", got)
+	}
+}

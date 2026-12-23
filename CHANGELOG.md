@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
+### Added
+- The draw list carries the palette effects (`palfx.*`), the blends and the slants (`xshear`) of a real lifebar, which a painter of 0.12 skips or ignores and so draws what it drew: `OpTint` and `OpNoTint` bracket the sprites and glyphs of an element or text with its palfx at the tick (`List.Tints`, `PalFX.Tint`), `OpBlend` and `OpNoBlend` those of a frame whose blend is not a plain draw (`S`, `A`, `A1`, `AS..D..`, `SA`) or of a text with a font alpha (`ParseBlend`), `Op.ShearTop` and `Op.ShearBottom` slant a sprite or glyph (`Layout.XShear`, `Screen.Shear`). The wire gains `[6..9]` and two trailing numbers (decision 007).
+- A bar's `shift` element (GMS) is drawn over the front fill, and over the trailing fill with `mid.shift`, added at the alphas the fill gives it (`OpShift`, `ShiftBlend`): life, power, guard and stun bars.
+- The text's `font` colour and alpha are read as Ikemen GO does: the colour multiplies the text's palfx, the alpha under 255 is an add blend.
+
+### Fixed
+- The glyphs of a text take the vertical scale of its layout (`scale[1]`) on their height and their baseline, where `scale[0]` was used for both.
+
 ## [0.12.1] - 2026-12-23
 
 ### Fixed

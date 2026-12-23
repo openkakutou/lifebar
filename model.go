@@ -98,6 +98,10 @@ type Layout struct {
 	// LayerNo is capped at 2, as Ikemen GO caps it.
 	LayerNo int        `json:"layerNo"`
 	Scale   [2]float32 `json:"scale"`
+	// XShear slants the sprite: its lower edge moves by -XShear times the
+	// lifebar scale times the sprite's drawn height, about the row of its
+	// axis (Layout.DrawAnim, common.go:1468-1475). 0 is not slanted.
+	XShear float32 `json:"xShear"`
 	// HasWindow reports whether the window key was written; Window is then its
 	// x, y, width and height (common.go:1383-1394: Ikemen GO swaps reversed
 	// corners, then subtracts the first corner from the second). Without one

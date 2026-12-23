@@ -359,6 +359,7 @@ func readLayout(k iniKeys, pre string, layerNo int) Layout {
 	k.ints(pre+"layerno", &l.LayerNo)
 	l.LayerNo = min(2, max(l.LayerNo, math.MinInt16))
 	k.floats(pre+"scale", &l.Scale[0], &l.Scale[1])
+	k.floats(pre+"xshear", &l.XShear)
 	l.HasWindow = k.ints(pre+"window", &l.Window[0], &l.Window[1], &l.Window[2], &l.Window[3])
 	if l.HasWindow {
 		l.Window = normalizeWindow(l.Window)

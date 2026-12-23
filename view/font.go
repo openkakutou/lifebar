@@ -228,14 +228,15 @@ func (f *font) measure(text string, widths, known map[rune]*glyph) int {
 }
 
 // layout appends to dst the glyphs of text printed at (x, y) in bank b, align
-// 1 left, 0 centered, -1 right, at scale, as DrawText places them (font.go:
-// 654-762): the line starts at the font's offset, y being the baseline, the
-// glyphs' top being Size.y-1 above it; unknown characters are spaces.
-func (f *font) layout(text string, b, align int, x, y, scale float64, dst []placed) []placed {
-	x += float64(f.offset[0]) * scale
-	y += float64(f.offset[1]-f.size[1]+1) * scale
+// 1 left, 0 centered, -1 right, at scaleX and scaleY, as DrawText places them
+// (font.go:654-762): the line starts at the font's offset, y being the
+// baseline, the glyphs' top being Size.y-1 above it; unknown characters are
+// spaces. The vertical scale is the one of y and of the glyphs' heights.
+func (f *font) layout(text string, b, align int, x, y, scaleX, scaleY float64, dst []placed) []placed {
+	x += float64(f.offset[0]) * scaleX
+	y += float64(f.offset[1]-f.size[1]+1) * scaleY
 	dst = dst[:0]
-	if text == "" || scale == 0 {
+	if text == "" || scaleX == 0 || scaleY == 0 {
 		return dst
 	}
 	glyphs := f.bank(b)
@@ -245,18 +246,18 @@ func (f *font) layout(text string, b, align int, x, y, scale float64, dst []plac
 	}
 	switch {
 	case align == 0:
-		x -= float64(f.measure(text, widths, glyphs)) * scale * 0.5
+		x -= float64(f.measure(text, widths, glyphs)) * scaleX * 0.5
 	case align < 0:
-		x -= float64(f.measure(text, widths, glyphs)) * scale
+		x -= float64(f.measure(text, widths, glyphs)) * scaleX
 	}
 	for _, r := range text {
 		g := glyphs[r]
 		advance := float64(f.size[0])
 		if g != nil {
-			dst = append(dst, placed{glyph: g, r: r, x: x - float64(g.offX)*scale, y: y - float64(g.offY)*scale})
+			dst = append(dst, placed{glyph: g, r: r, x: x - float64(g.offX)*scaleX, y: y - float64(g.offY)*scaleY})
 			advance = float64(g.w)
 		}
-		x += advance*scale + scale*float64(f.spacing[0])
+		x += advance*scaleX + scaleX*float64(f.spacing[0])
 	}
 	return dst
 }

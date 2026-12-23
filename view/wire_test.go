@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"math"
 	"testing"
+
+	"github.com/openkakutou/lifebar"
 )
 
 // Each kind of op is written as the web painters read it, every field in its
@@ -46,5 +48,60 @@ func TestAppendJSON_WritesANonFiniteNumberAsZero(t *testing.T) {
 	l := List{Ops: []Op{{Kind: OpClip, X: float32(math.NaN()), Y: float32(math.Inf(1)), W: 1, H: 2}}}
 	if got := string(l.AppendJSON(nil)); got != `{"ops":[[4,0,0,1,2]],"texts":[]}` {
 		t.Errorf("got %s", got)
+	}
+}
+
+// A slant is two trailing numbers of a sprite or glyph, the shift of its top
+// edge and of its bottom edge, written only when there is one: a painter that
+// reads the first eight numbers (the v0.12 painters) draws the unslanted box.
+func TestAppendJSON_WritesTheSlantAfterTheFieldsOfAV012Op(t *testing.T) {
+	l := List{Ops: []Op{
+		{Kind: OpSprite, Group: 1, Image: 2, X: 8, Y: 8, W: 132, H: 12, ShearTop: 0, ShearBottom: -5.25},
+		{Kind: OpGlyph, Font: 1, Rune: 'a', X: 1, Y: 2, W: 9, H: 13, ShearTop: 4, ShearBottom: -22},
+		{Kind: OpSprite, Group: 1, Image: 2, X: 8, Y: 8, W: 132, H: 12},
+	}}
+
+	got := string(l.AppendJSON(nil))
+
+	want := `{"ops":[[0,1,2,8,8,132,12,0,0,-5.25],[2,1,0,97,1,2,9,13,4,-22],[0,1,2,8,8,132,12,0]],"texts":[]}`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// An effect is a state op the v0.12 painters do not know and skip: the tint
+// as hue, invert, gray, add r g b, mul r g b; the blend as type, source
+// alpha, destination alpha; each lifted by its own op.
+func TestAppendJSON_WritesTheStateOpsOfTintsAndBlends(t *testing.T) {
+	l := List{
+		Ops: []Op{
+			{Kind: OpTint, Effect: 1},
+			{Kind: OpBlend, Blend: lifebar.Blend{Trans: lifebar.TransAdd, Src: 128, Dst: 64}},
+			{Kind: OpSprite, Group: 1, Image: 2, X: 8, Y: 8, W: 4, H: 4},
+			{Kind: OpShift, Group: 3, Image: 4, X: 8, Y: 9, W: 5, H: 6, FlipX: true},
+			{Kind: OpNoBlend},
+			{Kind: OpNoTint},
+		},
+		Tints: []lifebar.Tint{
+			{Mul: [3]float32{1, 1, 1}},
+			{Hue: 0.25, Invert: true, Gray: 0.5, Add: [3]float32{0.5, 0, -1}, Mul: [3]float32{1, 0.5, 2}},
+		},
+	}
+
+	got := string(l.AppendJSON(nil))
+
+	want := `{"ops":[[6,0.25,1,0.5,0.5,0,-1,1,0.5,2],[8,1,128,64],[0,1,2,8,8,4,4,0],[10,3,4,8,9,5,6,1],[9],[7]],"texts":[]}`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestAppendJSON_WritesTheEffectThatChangesNothingForAnUnknownTint(t *testing.T) {
+	l := List{Ops: []Op{{Kind: OpTint, Effect: 3}}}
+
+	got := string(l.AppendJSON(nil))
+
+	if want := `{"ops":[[6,0,0,0,0,0,0,1,1,1]],"texts":[]}`; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }

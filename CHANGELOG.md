@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-23
+
+### Fixed
+- The texts of a lifebar with `[Info] doubleres` are drawn at half the size of their font, as in Ikemen GO (`Screen.TextScale`): the timer and the names of GMS were twice too large and cut by the top of the screen.
+
 ## [0.12.0] - 2026-12-23
 
 ### Added

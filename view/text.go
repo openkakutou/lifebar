@@ -16,7 +16,7 @@ func textAnchor(s lifebar.Screen, t *lifebar.Text, pos [2]int) (x, y float64) {
 // built-in text when that font did not load.
 func (v *View) addText(s lifebar.Screen, t *lifebar.Text, pos [2]int, text string) {
 	x, y := textAnchor(s, t, pos)
-	scale := s.Scale * float64(t.Layout.Scale[0])
+	scale := s.TextScale() * float64(t.Layout.Scale[0])
 	f := v.fonts[t.Font.No]
 	if f == nil {
 		v.addBuiltInText(t, x, y, text)

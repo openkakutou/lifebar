@@ -509,3 +509,26 @@ func TestPaint_PicksTheTimerCounterTheSecondsLeftReach(t *testing.T) {
 		})
 	}
 }
+
+// With [Info] doubleres the fonts are drawn at half their size, about the same
+// anchor (fnt_scale, fightscreen.go:4925-4929; Layout.DrawText,
+// common.go:1500-1503): the timer of GMS filled the top of the screen.
+func TestPaint_DrawsTheFontsAtHalfSizeWithDoubleRes(t *testing.T) {
+	v := newFixtureView(t)
+	v.fonts[1] = numFont(t)
+	v.lb.DoubleRes = true
+	var l List
+	fr := oneOnOneFrame(v, [2]int{})
+	fr.sides[0].bars[0].name = "10"
+	v.paint(&l, 0, &fr, 10)
+	var got []Op
+	for _, op := range l.Ops {
+		if op.Kind == OpGlyph && len(got) < 2 {
+			got = append(got, op)
+		}
+	}
+	glyph := func(r rune, x, y float32) Op {
+		return Op{Kind: OpGlyph, Font: 1, Rune: r, X: x, Y: y, W: 4.5, H: 6.5}
+	}
+	equalOps(t, got, []Op{glyph('1', 8, 36), glyph('0', 13, 36)})
+}

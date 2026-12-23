@@ -29,11 +29,18 @@ type Screen struct {
 	// PortraitScale is the factor Ikemen GO applies to face sprites.
 	PortraitScale float64
 
-	// fntScale is the shift Ikemen GO gives a mirrored element: its fnt_scale,
-	// 1 by default and 0.5 with doubleres (fightscreen.go:4846, 4925-4929).
+	// fntScale is Ikemen GO's fnt_scale, 1 by default and 0.5 with doubleres
+	// (fightscreen.go:4846, 4925-4929): the shift of a mirrored element, and a
+	// factor on the size of the texts (see TextScale).
 	fntScale float64
 
 	game, pixels [2]float64
+}
+
+// TextScale multiplies a font's own size into game units, where Scale does for
+// a sprite: half of it with doubleres (Layout.DrawText, common.go:1500-1503).
+func (s Screen) TextScale() float64 {
+	return s.Scale * s.fntScale
 }
 
 // Screen is FightScreen.setScale (fightscreen.go:5972) for a game of

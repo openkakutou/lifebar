@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-24
+
+### Added
+- The list says its layers: `List.Layers` cuts `Ops` into runs, each on one layer 0 to 2 of Ikemen GO's passes over the fight screen, and the wire gains a last key `"layers":[[layer,from,to],...]`, so a host can paint a layer between the match's sprites. A host that ignores it paints `Ops` whole as before; `Ops` is unchanged (decision 009).
+
 ## [0.14.0] - 2026-12-23
 
 ### Added

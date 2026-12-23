@@ -532,3 +532,119 @@ func TestMessages_StayAtTheirPositionWhenStartXIsAboveZero(t *testing.T) {
 		}
 	}
 }
+
+// The list says which layer (0 to 2) each run of its ops is on, so that a host
+// can paint a layer between the match's sprites (Ikemen GO's draw(0), draw(1),
+// draw(2), system.go:3807-3843).
+func TestLayers_SayWhichLayerEachRunOfOpsIsOn(t *testing.T) {
+	v := actionView(t, "team1.bg.layerno = 0", "team1.text.layerno = 2")
+	var l List
+	st := messageState(0, Message{Start: 0, Text: "1"})
+
+	v.Draw(&l, st, 3)
+
+	layerOf := func(i int) int {
+		for _, span := range l.Layers {
+			if i >= span.From && i < span.To {
+				return span.Layer
+			}
+		}
+		return -99
+	}
+	bg, glyph := -1, -1
+	for i, op := range l.Ops {
+		if op.Kind == OpSprite && op.Group == 11 {
+			bg = i
+		}
+		if op.Kind == OpGlyph {
+			glyph = i
+		}
+	}
+	if bg < 0 || glyph < 0 {
+		t.Fatalf("no background or glyph in %+v", l.Ops)
+	}
+	if layerOf(bg) != 0 || layerOf(glyph) != 2 {
+		t.Errorf("background on layer %d, glyph on layer %d, want 0 and 2 (spans %+v)", layerOf(bg), layerOf(glyph), l.Layers)
+	}
+}
+
+// The spans cut the whole list, in order, none empty and no two neighbours of
+// the same layer, for a lifebar with every kind of element.
+func TestLayers_CutTheWholeListInOrder(t *testing.T) {
+	v := fullView(t)
+	var l List
+	st := &State{Seconds: 50, Round: 1, WinsNeeded: [2]int{2, 2}, Wins: [2][]Win{{{}}, {}}, Combos: [2]Combo{{Shown: true, Hits: 3}, {}},
+		Calls: [4]Shown{{Call: CallRound}}}
+	st.Sides[0].Fighters[0] = Fighter{Name: "A", Life: 500, LifeMax: 1000}
+	st.Sides[1].Fighters[0] = Fighter{Name: "B", Life: 900, LifeMax: 1000}
+	st.Faces[0], st.Faces[1] = portrait, portrait
+
+	v.Draw(&l, st, 5)
+
+	if len(l.Ops) == 0 || len(l.Layers) == 0 {
+		t.Fatalf("%d ops in %d spans", len(l.Ops), len(l.Layers))
+	}
+	next := 0
+	for i, span := range l.Layers {
+		if span.From != next || span.To <= span.From || span.Layer < 0 || span.Layer > 2 {
+			t.Errorf("span %d = %+v, want it to start at %d, hold ops and be on layer 0 to 2", i, span, next)
+		}
+		if i > 0 && l.Layers[i-1].Layer == span.Layer {
+			t.Errorf("spans %d and %d are neighbours of layer %d", i-1, i, span.Layer)
+		}
+		next = span.To
+	}
+	if next != len(l.Ops) {
+		t.Errorf("the spans end at %d of %d ops", next, len(l.Ops))
+	}
+}
+
+func TestLayers_AreWrittenAfterTheTextsOfTheWire(t *testing.T) {
+	l := List{Ops: []Op{{Kind: OpNoClip}, {Kind: OpNoClip}}, Layers: []LayerSpan{{Layer: 0, From: 0, To: 1}, {Layer: 2, From: 1, To: 2}}}
+
+	got := string(l.AppendJSON(nil))
+
+	want := `{"ops":[[5],[5]],"texts":[],"layers":[[0,0,1],[2,1,2]]}`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestLayers_DoNotAllocateOnceWarm(t *testing.T) {
+	v := actionView(t)
+	st := messageState(0, Message{Start: 0, Text: "1"})
+	var l List
+	tick := 3
+	v.Draw(&l, st, tick)
+
+	got := testing.AllocsPerRun(20, func() {
+		tick++
+		v.Draw(&l, st, tick)
+	})
+
+	if got != 0 {
+		t.Errorf("%v allocations per Draw, want 0", got)
+	}
+}
+
+// "Counter hit" of the Kira film came at ticks 816 and 849: the second is a copy
+// of the first, still on screen, so it takes its place and slides in again, and
+// from then on the stack is that of the second message alone (displaytime 60).
+func TestMessages_ShowACopyThatCameWhileTheFirstWasHeldAsTheCopyAlone(t *testing.T) {
+	both := messageState(1, Message{Start: 816, Text: "1"}, Message{Start: 849, Text: "1"})
+	alone := messageState(1, Message{Start: 849, Text: "1"})
+	a, b := actionView(t, "team2.displaytime = 60"), actionView(t, "team2.displaytime = 60")
+	for tick := 849; tick <= 935; tick += 2 {
+		var la, lb List
+		a.Draw(&la, both, tick)
+		b.Draw(&lb, alone, tick)
+		if len(la.Ops) != len(lb.Ops) {
+			t.Fatalf("tick %d: %d ops, want %d as the copy alone", tick, len(la.Ops), len(lb.Ops))
+		}
+		for i := range la.Ops {
+			if la.Ops[i] != lb.Ops[i] {
+				t.Fatalf("tick %d: op %d = %+v, want %+v", tick, i, la.Ops[i], lb.Ops[i])
+			}
+		}
+	}
+}

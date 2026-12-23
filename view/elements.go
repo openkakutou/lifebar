@@ -30,6 +30,7 @@ func (v *View) addCombos(st *State, ticks int) {
 			}
 		}
 		for layer := range 3 {
+			v.beginLayer(layer)
 			v.addElement(s, &co.Bg, pos, layer, ticks)
 		}
 		hits := strconv.Itoa(c.Hits)
@@ -41,6 +42,7 @@ func (v *View) addCombos(st *State, ticks int) {
 			v.addText(s, &co.Text, pos, strings.Replace(text, "%d", strconv.Itoa(c.Damage), 1), ticks)
 		}
 		for layer := range 3 {
+			v.beginLayer(layer)
 			v.addElement(s, &co.Top, pos, layer, ticks)
 		}
 	}
@@ -54,6 +56,7 @@ func (v *View) addFaces(ticks int, faces *Faces) {
 	s := v.screen()
 	fr := &v.fr
 	for layer := range 3 {
+		v.beginLayer(layer)
 		for side := range fr.sides {
 			sf := &fr.sides[side]
 			first, last, step := seatOrder(sf.count, sf.layout.Face[side].LeaderOnTop)
@@ -148,6 +151,7 @@ func (v *View) addWinIcons(st *State, ticks int) {
 		}
 		wins := st.Wins[i]
 		for layer := range 3 {
+			v.beginLayer(layer)
 			for k := range min(wi.UseIconUpTo, st.WinsNeeded[i]) {
 				v.addElement(s, &wi.Bg0, at(k), layer, ticks)
 			}
@@ -178,6 +182,7 @@ func (v *View) addCalls(st *State) {
 		}
 		a := v.announcement(shown.Call, st)
 		for layer := range 3 {
+			v.beginLayer(layer)
 			v.addElement(s, &a.Element, pos, layer, shown.Elapsed)
 		}
 		if a.Text.Text != "" {

@@ -18,6 +18,9 @@ func textAnchor(s lifebar.Screen, t *lifebar.Text, pos [2]int) (x, y float64) {
 // its axis (Layout.DrawText, common.go:1500-1503), are slanted by its xshear,
 // and are bracketed by the text's palette effect and font colour and alpha.
 func (v *View) addText(s lifebar.Screen, t *lifebar.Text, pos [2]int, text string, age int) {
+	previous := v.layer
+	v.beginLayer(t.Layout.LayerNo)
+	defer v.beginLayer(previous)
 	x, y := textAnchor(s, t, pos)
 	f := v.fonts[t.Font.No]
 	if f == nil {

@@ -98,9 +98,21 @@ type List struct {
 	Texts []string
 	// Tints are the palette effects of the OpTint ops, by Op.Effect.
 	Tints []lifebar.Tint
+	// Layers cut Ops into runs, in order and without a gap, each on one layer
+	// (0 to 2) of Ikemen GO's four passes over the fight screen: a host that
+	// paints the match's sprites between the layers paints the runs of layer 0,
+	// then the match's layer 0, and so on. A host that ignores them paints Ops
+	// whole, as before. Elements on layer -1 are not drawn by the view.
+	Layers []LayerSpan
+}
+
+// LayerSpan says that Ops[From:To] are on Layer.
+type LayerSpan struct {
+	Layer, From, To int
 }
 
 func (l *List) reset() {
+	l.Layers = l.Layers[:0]
 	l.Ops = l.Ops[:0]
 	l.Texts = l.Texts[:0]
 	l.Tints = l.Tints[:0]
@@ -163,6 +175,8 @@ type View struct {
 	// live are the stacks of messages, kept to reuse their memory.
 	live [2][]liveMessage
 	out  *List
+	// layer is the layer the ops being added are on (see beginLayer).
+	layer int
 }
 
 // ErrNoDef is the error of Open for a fight.def that cannot be read.
@@ -270,6 +284,7 @@ func (v *View) Draw(l *List, s *State, tick int) {
 	v.addCombos(s, tick)
 	v.addMessages(s, tick)
 	v.addCalls(s)
+	v.out.endLayers()
 }
 
 // step advances the life meters once per simulated tick since the last call;
@@ -328,6 +343,7 @@ func (v *View) Sample(l *List, ticks int) {
 		fr.meters[side].Top = 1
 	}
 	v.paint(l, ticks, &fr, sampleSeconds)
+	l.endLayers()
 }
 
 // layoutOf is the layout the lifebar draws a side of team t with.
@@ -343,6 +359,7 @@ func (v *View) paint(l *List, ticks int, fr *frame, seconds int) {
 	v.out = l
 	s := v.screen()
 	for layer := range 3 {
+		v.beginLayer(layer)
 		for side := range fr.sides {
 			v.addLifeBars(s, fr, side, layer, ticks)
 		}
@@ -362,6 +379,7 @@ func (v *View) paint(l *List, ticks int, fr *frame, seconds int) {
 	}
 	v.addTexts(s, fr, seconds, ticks)
 	for layer := range 3 {
+		v.beginLayer(layer)
 		for side := range fr.sides {
 			sf := &fr.sides[side]
 			first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
@@ -666,5 +684,30 @@ func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds, ticks int) {
 		}
 		counter := lifebar.PickTextPoints(v.lb.Time.Counter, v.lb.Time.CounterVariants, points)
 		v.addText(s, &counter, v.lb.Time.Pos, timer, ticks)
+	}
+}
+
+// beginLayer says that the ops added from now on are on layer, until the next
+// call. A run that follows one of the same layer is joined to it.
+func (v *View) beginLayer(layer int) {
+	v.layer = layer
+	l := v.out
+	l.endLayers()
+	n := len(l.Layers)
+	if n > 0 && l.Layers[n-1].Layer == layer && l.Layers[n-1].To == len(l.Ops) {
+		return
+	}
+	l.Layers = append(l.Layers, LayerSpan{Layer: layer, From: len(l.Ops), To: len(l.Ops)})
+}
+
+// endLayers closes the last run at the end of the ops, and drops it when it is empty.
+func (l *List) endLayers() {
+	n := len(l.Layers)
+	if n == 0 {
+		return
+	}
+	l.Layers[n-1].To = len(l.Ops)
+	if l.Layers[n-1].From == l.Layers[n-1].To {
+		l.Layers = l.Layers[:n-1]
 	}
 }

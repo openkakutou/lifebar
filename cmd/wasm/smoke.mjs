@@ -253,6 +253,10 @@ assert(
 	"composeView: the timer prints 10 as two glyphs of font 1 centered on the timer's position",
 );
 assertEqual(list.texts, [], "composeView: a lifebar font draws no built-in text");
+assert(
+	list.layers.length > 0 && list.layers[0][1] === 0 && list.layers[list.layers.length - 1][2] === list.ops.length && list.layers.every(([layer]) => layer >= 0 && layer <= 2),
+	`composeView: the layers cut the ops from the first to the last, each on a layer 0 to 2 (got: ${JSON.stringify(list.layers)})`,
+);
 
 const glyph = lifebarApi.viewGlyph(opened.view, 1, 0, 49);
 assert(glyph.error === null && glyph.width === 9 && glyph.height === 13 && glyph.pixels.length === 9 * 13 * 4, `viewGlyph: the glyph of 1 is 9x13 RGBA (got: ${glyph.error} ${glyph.width}x${glyph.height})`);

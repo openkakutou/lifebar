@@ -295,11 +295,18 @@ type State struct {
 	// "watch"...: the names of the `enabled.` keys of the mode sections) and
 	// WinCounts the wins of each side in a row: the [WinCount] of a side shows
 	// in the modes it lists.
-	Mode          string   `json:"mode"`
-	WinCounts     [2]int   `json:"winCounts"`
-	MaxDraws      [2]int   `json:"maxDraws"`
-	PersistRounds bool     `json:"persistRounds"`
-	Combos        [2]Combo `json:"combos"`
+	Mode      string `json:"mode"`
+	WinCounts [2]int `json:"winCounts"`
+	// The values the mode sections show: the match's time so far in ticks
+	// ([Timer]), the match number ([Match]), the score of each side ([Score])
+	// and its AI level ([AILevel], nothing drawn at 0).
+	ElapsedTicks  int        `json:"elapsedTicks"`
+	MatchNo       int        `json:"matchNo"`
+	Scores        [2]float32 `json:"scores"`
+	AILevels      [2]float32 `json:"aiLevels"`
+	MaxDraws      [2]int     `json:"maxDraws"`
+	PersistRounds bool       `json:"persistRounds"`
+	Combos        [2]Combo   `json:"combos"`
 	// Calls are the calls on screen: round, fight, KO, then win, CallNone in the
 	// slots of those not showing. Winner is the winning side of the win call,
 	// WinnerNames the names of its team in slot order (the %s of the call's text).

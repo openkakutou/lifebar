@@ -240,7 +240,7 @@ const opened = lifebarApi.openView("lb/fight.def", viewFiles);
 assert(opened.error === null, `openView: nominal reports no error (got: ${opened.error})`);
 assert(Number.isInteger(opened.view), "openView: returns a handle");
 const viewInfo = JSON.parse(opened.info);
-assertEqual(viewInfo, { sheet: "lb/tiny.sff", calls: false, problems: [] }, "openView: tells the sheet, no calls, no problem");
+assertEqual(viewInfo, { sheet: "lb/tiny.sff", calls: false, mugenVersion: "", ikemenVersion: "", finishCallDelay: 10, problems: [] }, "openView: tells the sheet, no calls, no problem");
 
 const state = JSON.stringify({ seconds: 10 });
 const composed = lifebarApi.composeView(opened.view, state, 0);
@@ -272,6 +272,9 @@ assert(typeof lifebarApi.viewGlyph(9999, 1, 0, 49).error === "string", "viewGlyp
 const motifOpened = lifebarApi.openViewWith("fight.def", { "fight.def": new TextEncoder().encode("[Lifebar]\np1.pos = 10,10\n") }, JSON.stringify({ motifLocalcoord: [1280, 720] }));
 assert(motifOpened.error === null && typeof motifOpened.view === "number", `openViewWith: opens a lifebar under a screenpack (got: ${motifOpened.error})`);
 assert(typeof lifebarApi.openViewWith("fight.def", {}, "{}").error === "string", "openViewWith: a missing lifebar is an error");
+const versionOpened = lifebarApi.openView("fight.def", { "fight.def": new TextEncoder().encode("[Info]\nmugenversion = 1.0\n[Lifebar]\n") });
+const versionInfo = JSON.parse(versionOpened.info);
+assert(versionInfo.mugenVersion === "1.0" && versionInfo.ikemenVersion === "" && versionInfo.finishCallDelay === 10, `openView: the versions and the delay of the finish calls (got: ${versionOpened.info})`);
 const fontList = lifebarApi.viewFonts(opened.view);
 assert(fontList.error === null && JSON.parse(fontList.fonts).some((f) => f.number === 1 && f.banks >= 1 && f.glyphs > 0), `viewFonts: font 1 is listed with its banks (got: ${fontList.error} ${fontList.fonts})`);
 const sample = lifebarApi.viewSample(opened.view, 1, 0, "10");

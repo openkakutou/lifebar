@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 ---
 # [Timer], [Score], [Match], [AILevel]: the mode sections a versus match does not show
 
@@ -20,6 +20,6 @@ All five read `pos`, `text` (a font, bank, alignment, colour, the layout keys), 
 `State.Mode` (done), and per section its value: `State.Score [2]float32`, `State.ElapsedTicks` (the match's time), `State.MatchNo`, `State.AILevel [2]float32`. A host with none leaves the zero value, which draws "0" in a mode that lists the section.
 
 ## Acceptance Criteria
-- [ ] Each of the four is parsed (position, text, bg, top, enabled modes, the formats) and written back unchanged
-- [ ] Each is drawn in the modes it lists, with its value in place of its `%` code
-- [ ] The editor's states offer the game mode and the values
+- [x] Each of the four is parsed (position, text, bg, top, enabled modes, the formats) and written back unchanged
+- [x] Each is drawn in the modes it lists, with its value in place of its `%` code
+- [x] The editor's states offer the game mode and the values

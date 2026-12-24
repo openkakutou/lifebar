@@ -440,9 +440,14 @@ var (
 // sheet its sprite ops are in (a path among the files it gave), whether the
 // lifebar draws its own round calls, and the files that could not be loaded.
 type viewInfo struct {
-	Sheet    string            `json:"sheet"`
-	Calls    bool              `json:"calls"`
-	Problems []viewFileProblem `json:"problems"`
+	Sheet string `json:"sheet"`
+	Calls bool   `json:"calls"`
+	// MugenVersion and IkemenVersion are [Info]'s as written; FinishCallDelay the
+	// ticks to add to the start of the KO, double KO and time over calls.
+	MugenVersion    string            `json:"mugenVersion"`
+	IkemenVersion   string            `json:"ikemenVersion"`
+	FinishCallDelay int               `json:"finishCallDelay"`
+	Problems        []viewFileProblem `json:"problems"`
 }
 
 type viewFileProblem struct {
@@ -495,6 +500,8 @@ func openViewWith(args []js.Value) (map[string]any, error) {
 		return nil, err
 	}
 	info := viewInfo{Sheet: opened.SheetPath(), Calls: opened.HasCalls(), Problems: []viewFileProblem{}}
+	info.MugenVersion, info.IkemenVersion = opened.Versions()
+	info.FinishCallDelay = opened.FinishCallDelay()
 	for _, p := range problems {
 		info.Problems = append(info.Problems, viewFileProblem{Key: p.Key, Name: p.Name, Error: p.Err.Error(), RefusesLifebar: p.RefusesLifebar})
 	}

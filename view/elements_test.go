@@ -324,7 +324,7 @@ func TestAddWinCounts_DrawTheWinsOfASideInTheModesItShowsIn(t *testing.T) {
 	} {
 		*v.out = List{}
 		st := State{Round: 1, Mode: c.mode, WinCounts: [2]int{3, 5}}
-		v.addWinCounts(&st, 0)
+		v.addModeSections(&st, 0)
 		if !slices.Equal(v.out.Texts, c.want) {
 			t.Errorf("%s: texts %q, want %q", c.name, v.out.Texts, c.want)
 		}
@@ -337,6 +337,60 @@ func TestDecodeState_ReadsTheGameModeAndTheWinCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.Mode != "versus" || s.WinCounts != [2]int{4, 2} {
+		t.Errorf("state = %+v", s)
+	}
+}
+
+// The mode sections draw in the modes they list (fightscreen.go:5909-5941), each with
+// its value in place of its % codes.
+func TestAddModeSections_DrawTheTimerScoreMatchAndAILevelInTheirModes(t *testing.T) {
+	v := fullView(t)
+	text := func(s string) lifebar.Text {
+		x := v.lb.Time.Counter
+		x.Font.No = 99
+		x.Text = s
+		return x
+	}
+	modes := func(names ...string) map[string]bool {
+		m := map[string]bool{}
+		for _, n := range names {
+			m[n] = true
+		}
+		return m
+	}
+	v.lb.Timer = lifebar.ModeText{Text: text("T %m:%s.%x"), Enabled: modes("timeattack")}
+	v.lb.Match = lifebar.ModeText{Text: text("STAGE %s"), Enabled: modes("survival")}
+	v.lb.Score[0] = lifebar.ModeText{Text: text("%s"), Enabled: modes("arcade"), IntegerSeparator: ",", DecimalSeparator: ".", IntegerPad: 6, DecimalPlaces: 1, Max: 1e9}
+	v.lb.AILevel[1] = lifebar.ModeText{Text: text("CPU-%s %p"), Enabled: modes("watch"), DecimalSeparator: ".", DecimalPlaces: 1}
+	for _, c := range []struct {
+		name string
+		st   State
+		want []string
+	}{
+		// 61.5 seconds: Ikemen GO's floating point arithmetic gives 49 hundredths, not 50.
+		{"time attack", State{Mode: "timeattack", ElapsedTicks: 60*61 + 30}, []string{"T 01:01.49"}},
+		{"survival", State{Mode: "survival", MatchNo: 3}, []string{"STAGE 3"}},
+		{"arcade, padded and separated", State{Mode: "arcade", Scores: [2]float32{1234.56, 0}}, []string{"001,234.5"}},
+		{"arcade, a zero score with no pad draws nothing but the padded zeros", State{Mode: "arcade"}, []string{"000,000.0"}},
+		{"watch, an AI level", State{Mode: "watch", AILevels: [2]float32{0, 4}}, []string{"CPU-4.0 50"}},
+		{"watch with no AI level", State{Mode: "watch"}, nil},
+		{"versus shows none of them", State{Mode: "versus", MatchNo: 3}, nil},
+	} {
+		*v.out = List{}
+		c.st.Round = 1
+		v.addModeSections(&c.st, 0)
+		if !slices.Equal(v.out.Texts, c.want) {
+			t.Errorf("%s: texts %q, want %q", c.name, v.out.Texts, c.want)
+		}
+	}
+}
+
+func TestDecodeState_ReadsTheModeValues(t *testing.T) {
+	var s State
+	if err := DecodeState([]byte(`{"elapsedTicks":99,"matchNo":4,"scores":[1.5,2],"aiLevels":[3,0.5]}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.ElapsedTicks != 99 || s.MatchNo != 4 || s.Scores != [2]float32{1.5, 2} || s.AILevels != [2]float32{3, 0.5} {
 		t.Errorf("state = %+v", s)
 	}
 }

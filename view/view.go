@@ -135,6 +135,10 @@ const (
 	SectionAction   Section = "action"
 	SectionRound    Section = "round"
 	SectionWinCount Section = "wincount"
+	SectionTimer    Section = "timer"
+	SectionScore    Section = "score"
+	SectionMatch    Section = "match"
+	SectionAILevel  Section = "ailevel"
 )
 
 // OwnerSpan says that Ops[From:To] belong to the element of Section on Side:
@@ -330,7 +334,7 @@ func (v *View) Draw(l *List, s *State, tick int) {
 	v.paint(l, tick, &v.fr, s.Seconds)
 	v.addFaces(tick, &s.Faces)
 	v.addWinIcons(s, tick)
-	v.addWinCounts(s, tick)
+	v.addModeSections(s, tick)
 	v.addCombos(s, tick)
 	v.addMessages(s, tick)
 	v.addCalls(s)
@@ -810,6 +814,15 @@ func (v *View) beginOwner(section Section, side int) {
 	}
 	l.Owners = append(l.Owners, owner)
 }
+
+// Versions are [Info] mugenversion and ikemenversion of the lifebar as written.
+func (v *View) Versions() (mugen, ikemen string) {
+	return v.lb.MugenVersion, v.lb.IkemenVersion
+}
+
+// FinishCallDelay is the ticks a host adds to the start of the KO, double KO
+// and time over calls for this lifebar (see lifebar.Lifebar.FinishCallDelay).
+func (v *View) FinishCallDelay() int { return v.lb.FinishCallDelay() }
 
 // FontInfo describes a font of the lifebar that has glyphs to draw.
 type FontInfo struct {

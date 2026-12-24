@@ -320,6 +320,21 @@ func TestFontSample_ReportsAFontThatIsNotDrawnAndKeepsAnUnknownCharacterAsASpace
 	}
 }
 
+func TestVersions_TellTheHostWhatTheLifebarSaysOfItsVersionAndWhetherTheFinishCallsWait(t *testing.T) {
+	old := fstest.MapFS{"fight.def": {Data: []byte("[Info]\nmugenversion = 1.0\n[Lifebar]\n")}}
+	modern := fstest.MapFS{"fight.def": {Data: []byte("[Info]\nikemenversion = 1.0\n[Lifebar]\n")}}
+	o, _, _ := Open(old, "fight.def")
+	m, _, _ := Open(modern, "fight.def")
+
+	mugen, ikemen := o.Versions()
+	if mugen != "1.0" || ikemen != "" || o.FinishCallDelay() != 10 {
+		t.Errorf("old lifebar: %q, %q, delay %d", mugen, ikemen, o.FinishCallDelay())
+	}
+	if _, ikemen = m.Versions(); ikemen != "1.0" || m.FinishCallDelay() != 0 {
+		t.Errorf("modern lifebar: %q, delay %d", ikemen, m.FinishCallDelay())
+	}
+}
+
 func TestOpenWith_ReadsALifebarWithoutLocalcoordAtTheMotifsAndOpenKeepsTheDefault(t *testing.T) {
 	fsys := fstest.MapFS{"fight.def": {Data: []byte("[Lifebar]\np1.pos = 10,10\n")}}
 

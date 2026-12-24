@@ -17,12 +17,16 @@ type Lifebar struct {
 	// DoubleRes is [Info] doubleres (fightscreen.go:4925-4929), true when any
 	// [Info] section says so. It halves the shift of a mirrored
 	// element (see Lifebar.Screen).
-	DoubleRes bool          `json:"doubleRes"`
-	Files     Files         `json:"files"`
-	Life      [2]PlayerLife `json:"life"`
-	Power     [2]PowerBar   `json:"power"`
-	Face      [2]Face       `json:"face"`
-	Name      [2]Name       `json:"name"`
+	DoubleRes bool `json:"doubleRes"`
+	// MugenVersion and IkemenVersion are [Info] mugenversion and ikemenversion
+	// as written in the first [Info] section, "" when absent.
+	MugenVersion  string        `json:"mugenVersion"`
+	IkemenVersion string        `json:"ikemenVersion"`
+	Files         Files         `json:"files"`
+	Life          [2]PlayerLife `json:"life"`
+	Power         [2]PowerBar   `json:"power"`
+	Face          [2]Face       `json:"face"`
+	Name          [2]Name       `json:"name"`
 	// Guard and Stun are [Guardbar] and [Stunbar].
 	Guard [2]GaugeBar `json:"guard"`
 	Stun  [2]GaugeBar `json:"stun"`
@@ -42,8 +46,14 @@ type Lifebar struct {
 	// WinCount is the [WinCount] of each player: the wins of the side in a
 	// versus match.
 	WinCount [2]WinCount `json:"winCount"`
-	Round    Round       `json:"round"`
-	Action   [2]Action   `json:"action"`
+	// Timer and Match are [Timer] and [Match]; Score and AILevel [Score] and
+	// [AILevel] for each player.
+	Timer   ModeText    `json:"timer"`
+	Match   ModeText    `json:"match"`
+	Score   [2]ModeText `json:"score"`
+	AILevel [2]ModeText `json:"aiLevel"`
+	Round   Round       `json:"round"`
+	Action  [2]Action   `json:"action"`
 	// HasAction says the file has an [Action] section: without one, Ikemen GO
 	// drops every message (appendAction, fightscreen.go:6052).
 	HasAction bool `json:"hasAction"`
@@ -513,16 +523,42 @@ type NameTeammate struct {
 	KoHide  bool    `json:"koHide"`
 }
 
-// WinCount is a [WinCount] player (fightscreen.go:4649): the text, %s being the
-// wins of the side, its background and top, and the game modes it is shown in.
-type WinCount struct {
+// FinishCallDelay is the ticks Ikemen GO waits after the time of the KO, double KO
+// and time over calls before it draws them: 10 for a lifebar whose ikemenversion
+// has a major and a minor number of 0 or is absent (a MUGEN lifebar), 0 for the
+// others (fightscreen.go:3856-3860, 4159-4162). The library draws the call it is
+// told to; the host that times the calls adds this to their start.
+func (lb *Lifebar) FinishCallDelay() int {
+	if isVersionZero(lb.IkemenVersion) {
+		return 10
+	}
+	return 0
+}
+
+// ModeText is what [Timer], [Match], [Score], [AILevel] and [WinCount] draw
+// (fightscreen.go:4337-4709): a text with a % code for its value, a background
+// and a top, shown in the game modes it lists. [Score] and [AILevel] also read
+// the format of their number.
+type ModeText struct {
 	Pos  [2]int  `json:"pos"`
 	Text Text    `json:"text"`
 	Bg   Element `json:"bg"`
 	Top  Element `json:"top"`
 	// Enabled are the game modes (`p1.enabled.versus = 1`) it shows in.
 	Enabled map[string]bool `json:"enabled"`
+	// The format of a score or an AI level: the separators of the integer part
+	// ("" by default) and of the decimals ("." by default), the zeros the
+	// integer is padded to, the decimals shown, and the range of a score.
+	IntegerSeparator string  `json:"integerSeparator"`
+	DecimalSeparator string  `json:"decimalSeparator"`
+	IntegerPad       int     `json:"integerPad"`
+	DecimalPlaces    int     `json:"decimalPlaces"`
+	Min              float32 `json:"min"`
+	Max              float32 `json:"max"`
 }
+
+// WinCount is a [WinCount] player.
+type WinCount = ModeText
 
 // WinIcon is a [WinIcon] player.
 type WinIcon struct {

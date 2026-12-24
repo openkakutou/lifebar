@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-24
+
+### Added
+- `[Timer]`, `[Match]`, `[Score]` and `[AILevel]` (`Lifebar.Timer`, `Match`, `Score`, `AILevel`; one `ModeText` type, which `WinCount` now is too): their position, text, background, top, the modes they list and the format of a score or an AI level, drawn in the game modes that list them with the values the state gives (`State.ElapsedTicks`, `MatchNo`, `Scores`, `AILevels`; JSON `elapsedTicks`, `matchNo`, `scores`, `aiLevels`), in Ikemen GO's order (`fightscreen.go:5909-5941`). `[Mode]` and `[FightFx]` stay unmodelled.
+- `Lifebar.MugenVersion` and `Lifebar.IkemenVersion` ([Info] `mugenversion` and `ikemenversion` as written, first [Info] only), `Lifebar.FinishCallDelay()` and the same three in what `openView` tells (`mugenVersion`, `ikemenVersion`, `finishCallDelay`): the 10 ticks Ikemen GO adds before it draws the KO, double KO and time over calls is for a lifebar whose `ikemenversion` has a major and a minor number of 0 or is absent (`fightscreen.go:3856-3860, 4159-4162`; a version such as 0.98 has a minor number and gets no delay). The view draws the call it is told to; the host that times the calls adds the delay.
+
 ## [0.20.0] - 2026-12-24
 
 ### Added

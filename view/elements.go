@@ -1,6 +1,7 @@
 package view
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -459,20 +460,109 @@ func callText(text string, roundNo int, names []string) string {
 	return strings.ReplaceAll(text, "%s", "")
 }
 
-// addWinCounts adds each side's [WinCount] (fightscreen.go:4699, 5937-5941): in
-// a game mode the side lists as enabled, its background, its text with the
-// side's wins in place of %s, and its top.
-func (v *View) addWinCounts(st *State, ticks int) {
+// addModeSections adds the sections that show in the game mode of the state, in
+// Ikemen GO's order (fightscreen.go:5909-5941): [Timer], each side's [Score],
+// [Match], each side's [AILevel], each side's [WinCount]. Each is a background,
+// a text with its value in place of its % codes, and a top, drawn when the
+// section lists the mode as enabled and its font is set.
+func (v *View) addModeSections(st *State, ticks int) {
+	if st.Mode == "" {
+		return
+	}
 	s := v.screen()
-	for side := range v.lb.WinCount {
-		wc := &v.lb.WinCount[side]
-		if st.Mode == "" || !wc.Enabled[st.Mode] || wc.Text.Font.No < 0 {
+	v.addModeText(s, SectionTimer, SharedSide, &v.lb.Timer, st.Mode, timerText(&v.lb.Timer, st.ElapsedTicks), ticks)
+	for side := range v.lb.Score {
+		sc := &v.lb.Score[side]
+		total := st.Scores[side]
+		if total == 0 && sc.IntegerPad == 0 {
 			continue
 		}
-		v.beginOwner(SectionWinCount, side)
-		v.addElement(s, &wc.Bg, wc.Pos, wc.Bg.Layout.LayerNo, ticks)
-		text := strings.Replace(wc.Text.Text, "%s", strconv.Itoa(st.WinCounts[side]), 1)
-		v.addText(s, &wc.Text, wc.Pos, text, ticks)
-		v.addElement(s, &wc.Top, wc.Pos, wc.Top.Layout.LayerNo, ticks)
+		v.addModeText(s, SectionScore, side, sc, st.Mode, scoreText(sc, total), ticks)
 	}
+	v.addModeText(s, SectionMatch, SharedSide, &v.lb.Match, st.Mode, strings.Replace(v.lb.Match.Text.Text, "%s", strconv.Itoa(st.MatchNo), 1), ticks)
+	for side := range v.lb.AILevel {
+		ai := &v.lb.AILevel[side]
+		level := st.AILevels[side]
+		if level <= 0 {
+			continue
+		}
+		v.addModeText(s, SectionAILevel, side, ai, st.Mode, aiLevelText(ai, level), ticks)
+	}
+	for side := range v.lb.WinCount {
+		wc := &v.lb.WinCount[side]
+		v.addModeText(s, SectionWinCount, side, wc, st.Mode, strings.Replace(wc.Text.Text, "%s", strconv.Itoa(st.WinCounts[side]), 1), ticks)
+	}
+}
+
+// addModeText adds one mode section's background, text and top.
+func (v *View) addModeText(s lifebar.Screen, section Section, side int, m *lifebar.ModeText, mode, text string, ticks int) {
+	if !m.Enabled[mode] || m.Text.Font.No < 0 {
+		return
+	}
+	v.beginOwner(section, side)
+	v.addElement(s, &m.Bg, m.Pos, m.Bg.Layout.LayerNo, ticks)
+	v.addText(s, &m.Text, m.Pos, text, ticks)
+	v.addElement(s, &m.Top, m.Pos, m.Top.Layout.LayerNo, ticks)
+}
+
+// timerText is FightScreenTimer.draw's text (fightscreen.go:4386): %m, %s and %x
+// are the minutes, seconds and hundredths of the time so far, two digits at least,
+// worked out in floating point as Ikemen GO does.
+func timerText(m *lifebar.ModeText, ticks int) string {
+	totalSec := float64(ticks) / 60
+	h := math.Floor(totalSec / 3600)
+	min := math.Floor((totalSec/3600 - h) * 60)
+	sec := math.Floor(((totalSec/3600-h)*60 - min) * 60)
+	hundredths := math.Floor((((totalSec/3600-h)*60-min)*60 - sec) * 100)
+	two := func(f float64) string {
+		text := fmt.Sprintf("%.0f", f)
+		if len(text) < 2 {
+			text = "0" + text
+		}
+		return text
+	}
+	text := strings.Replace(m.Text.Text, "%m", two(min), 1)
+	text = strings.Replace(text, "%s", two(sec), 1)
+	return strings.Replace(text, "%x", two(hundredths), 1)
+}
+
+// scoreText is FightScreenScore.draw's text (fightscreen.go:4473): the score
+// kept between the range's ends, its integer part padded with zeros and cut in
+// threes by the separator, the decimals cut to their places.
+func scoreText(m *lifebar.ModeText, total float32) string {
+	if total > m.Max {
+		total = m.Max
+	} else if total < m.Min {
+		total = m.Min
+	}
+	whole, decimals, _ := strings.Cut(fmt.Sprintf("%f", total), ".")
+	for i := m.IntegerPad - len(whole); i > 0; i-- {
+		whole = "0" + whole
+	}
+	for i := len(whole) - 3; i > 0; i -= 3 {
+		whole = whole[:i] + m.IntegerSeparator + whole[i:]
+	}
+	if m.DecimalPlaces < len(decimals) {
+		decimals = decimals[:max(m.DecimalPlaces, 0)]
+	}
+	separator := ""
+	if m.DecimalPlaces > 0 {
+		separator = m.DecimalSeparator
+	}
+	return strings.Replace(m.Text.Text, "%s", whole+separator+decimals, 1)
+}
+
+// aiLevelText is FightScreenAiLevel.draw's text (fightscreen.go:4624): %s the
+// level with its decimal places, %p its share of the top level 8, in percent.
+func aiLevelText(m *lifebar.ModeText, level float32) string {
+	whole, decimals, _ := strings.Cut(fmt.Sprintf("%f", level), ".")
+	if m.DecimalPlaces < len(decimals) {
+		decimals = decimals[:max(m.DecimalPlaces, 0)]
+	}
+	separator := ""
+	if m.DecimalPlaces > 0 {
+		separator = m.DecimalSeparator
+	}
+	text := strings.Replace(m.Text.Text, "%s", whole+separator+decimals, 1)
+	return strings.Replace(text, "%p", fmt.Sprintf("%.0f", level/8*100), 1)
 }

@@ -191,6 +191,17 @@ func (d *decoder) int(into *int) {
 	*into = int(n)
 }
 
+// float32s fills into with the numbers of a JSON array, the missing ones left 0.
+func (d *decoder) float32s(into []float32) {
+	d.array(func(i int) {
+		var f float64
+		d.float(&f)
+		if i < len(into) {
+			into[i] = float32(f)
+		}
+	})
+}
+
 func (d *decoder) float(into *float64) {
 	if d.err != nil || d.null() {
 		return
@@ -356,6 +367,14 @@ func (d *decoder) state(s *State) {
 			d.winsNeeded(&s.WinsNeeded)
 		case "mode":
 			d.string(&s.Mode)
+		case "elapsedTicks":
+			d.int(&s.ElapsedTicks)
+		case "matchNo":
+			d.int(&s.MatchNo)
+		case "scores":
+			d.float32s(s.Scores[:])
+		case "aiLevels":
+			d.float32s(s.AILevels[:])
 		case "winCounts":
 			d.ints(s.WinCounts[:])
 		case "draws":

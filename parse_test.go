@@ -1661,3 +1661,64 @@ func TestParse_ReadsTheWinCountOfEachPlayerAndTheModesItShowsIn(t *testing.T) {
 		t.Errorf("no [WinCount]: %+v, warnings %v", plain.WinCount[0], warnings)
 	}
 }
+
+// [Info] mugenversion and ikemenversion are exported as written, and the 10-tick
+// delay Ikemen GO adds to the KO, double KO and time over calls is for a
+// lifebar whose ikemenversion has a major and a minor number of 0, or is absent (fightscreen.go:3856-3860, 4159-4162).
+func TestParse_ExportsTheVersionsAndTheDelayOfTheFinishCalls(t *testing.T) {
+	for _, c := range []struct {
+		name, src       string
+		mugen, ikemen   string
+		delay           int
+		isIkemenLifebar bool
+	}{
+		{"none", "[Lifebar]\n", "", "", 10, false},
+		{"mugen only", "[Info]\nmugenversion = 1.1\n", "1.1", "", 10, false},
+		{"ikemen 0.98 has a minor version", "[Info]\nikemenversion = 0.98\n", "", "0.98", 0, true},
+		{"ikemen 0.0.1", "[Info]\nikemenversion = 0.0.1\n", "", "0.0.1", 10, false},
+		{"ikemen 1.0", "[Info]\nmugenversion = 1.0\nikemenversion = 1.0\n", "1.0", "1.0", 0, true},
+		{"ikemen 0 alone", "[Info]\nikemenversion = 0\n", "", "0", 10, false},
+		{"ikemen 0.0", "[Info]\nikemenversion = 0.0\n", "", "0.0", 10, false},
+		{"ikemen 2", "[Info]\nikemenversion = 2\n", "", "2", 0, true},
+		{"only the first [Info] counts", "[Info]\nikemenversion = 1.0\n[Info]\nikemenversion = 0.5\n", "", "1.0", 0, true},
+	} {
+		lb, _ := Parse(c.src)
+		if lb.MugenVersion != c.mugen || lb.IkemenVersion != c.ikemen {
+			t.Errorf("%s: versions = %q, %q; want %q, %q", c.name, lb.MugenVersion, lb.IkemenVersion, c.mugen, c.ikemen)
+		}
+		if lb.FinishCallDelay() != c.delay {
+			t.Errorf("%s: FinishCallDelay = %d, want %d", c.name, lb.FinishCallDelay(), c.delay)
+		}
+	}
+}
+
+// [Timer], [Match] (one for both sides) and [Score], [AILevel] (one per player)
+// with their formats and the modes they show in (fightscreen.go:4337-4650).
+func TestParse_ReadsTheTimerMatchScoreAndAILevelSections(t *testing.T) {
+	lb, _ := Parse("[Timer]\npos = 141,8\ntext.font = 3,0,-1\ntext.text = TIME:%m:%s.%x\nenabled.timeattack = 1\nenabled.timechallenge = 1\n" +
+		"[Match]\npos = 100,9\ntext.text = STAGE %s\nenabled.survival = 1\n" +
+		"[Score]\np1.pos = 10,11\np1.text.text = %s\np1.enabled.arcade = 1\np2.pos = 20,11\np2.enabled.training = 1\n" +
+		"format.integer.separator = ,\nformat.decimal.separator = :\nformat.integer.pad = 6\nformat.decimal.places = 2\nscore.min = -5\nscore.max = 99999.5\n" +
+		"[AILevel]\np1.pos = 1,2\np1.text.text = CPU-%s\np1.enabled.watch = 1\nformat.decimal.places = 1\n")
+
+	if lb.Timer.Pos != [2]int{141, 8} || lb.Timer.Text.Text != "TIME:%m:%s.%x" || !lb.Timer.Enabled["timeattack"] || !lb.Timer.Enabled["timechallenge"] {
+		t.Errorf("timer = %+v", lb.Timer)
+	}
+	if lb.Match.Pos != [2]int{100, 9} || !lb.Match.Enabled["survival"] || lb.Match.Enabled["arcade"] {
+		t.Errorf("match = %+v", lb.Match)
+	}
+	one, two := lb.Score[0], lb.Score[1]
+	if one.Pos != [2]int{10, 11} || !one.Enabled["arcade"] || one.Enabled["training"] || !two.Enabled["training"] {
+		t.Errorf("scores = %+v, %+v", one, two)
+	}
+	if one.IntegerSeparator != "," || one.DecimalSeparator != ":" || one.IntegerPad != 6 || one.DecimalPlaces != 2 || one.Min != -5 || one.Max != 99999.5 {
+		t.Errorf("score format = %+v", one)
+	}
+	if lb.AILevel[0].Pos != [2]int{1, 2} || !lb.AILevel[0].Enabled["watch"] || lb.AILevel[0].DecimalPlaces != 1 {
+		t.Errorf("ailevel = %+v", lb.AILevel[0])
+	}
+	plain, warnings := Parse("[Lifebar]\n")
+	if plain.Score[0].DecimalSeparator != "." || plain.Score[0].IntegerSeparator != "" || len(warnings) != 0 {
+		t.Errorf("defaults: %+v, warnings %v", plain.Score[0], warnings)
+	}
+}

@@ -57,6 +57,22 @@ var modelledSections = map[string]func(r reader, lb *Lifebar, s iniSection){
 			lb.WinIcon[i] = r.winIcon(s.forPlayer("p", i+1), playerPrefix(i))
 		}
 	},
+	"timer": func(r reader, lb *Lifebar, s iniSection) {
+		lb.Timer = r.modeText(s.keys, "", ".", "")
+	},
+	"match": func(r reader, lb *Lifebar, s iniSection) {
+		lb.Match = r.modeText(s.keys, "", ".", "")
+	},
+	"score": func(r reader, lb *Lifebar, s iniSection) {
+		for i := range lb.Score {
+			lb.Score[i] = r.modeText(s.forPlayer("p", i+1), playerPrefix(i), ".", "")
+		}
+	},
+	"ailevel": func(r reader, lb *Lifebar, s iniSection) {
+		for i := range lb.AILevel {
+			lb.AILevel[i] = r.modeText(s.forPlayer("p", i+1), playerPrefix(i), ".", "")
+		}
+	},
 	"wincount": func(r reader, lb *Lifebar, s iniSection) {
 		for i := range lb.WinCount {
 			lb.WinCount[i] = r.winCount(s.forPlayer("p", i+1), playerPrefix(i))
@@ -83,8 +99,7 @@ var modelledSections = map[string]func(r reader, lb *Lifebar, s iniSection){
 // unmodelledSections are the sections Ikemen GO's loader reads that Parse
 // does not model yet. They are not reported as ignored.
 var unmodelledSections = map[string]bool{
-	"fightfx": true, "timer": true, "score": true, "match": true,
-	"ailevel": true, "mode": true,
+	"fightfx": true, "mode": true,
 }
 
 // Parse reads a fight.def as Ikemen GO's loadFightScreen does (src/fightscreen.go
@@ -117,6 +132,7 @@ func (o Options) motif() [2]int {
 func ParseWith(src string, o Options) (Lifebar, []Warning) {
 	sections := tokenize(src)
 	lb := Lifebar{Localcoord: readLocalcoord(sections, o.motif()), DoubleRes: readDoubleRes(sections)}
+	lb.MugenVersion, lb.IkemenVersion = readVersions(sections)
 	var warnings []Warning
 	lb.Animations, warnings = readAnimations(sections)
 	// Ikemen GO picks the combo syntax from the [Info] ikemenversion seen so far.
@@ -180,6 +196,17 @@ func readDoubleRes(sections []iniSection) bool {
 		}
 	}
 	return false
+}
+
+// readVersions reads [Info] mugenversion and ikemenversion from the first [Info]
+// section only.
+func readVersions(sections []iniSection) (mugen, ikemen string) {
+	for _, s := range sections {
+		if s.name == "info" {
+			return s.keys["mugenversion"], s.keys["ikemenversion"]
+		}
+	}
+	return "", ""
 }
 
 // readLocalcoord reads [Info] localcoord from the first [Info] section only
@@ -814,12 +841,32 @@ func (r reader) winIcon(k iniKeys, pre string) WinIcon {
 
 // winCount is readFightScreenWinCount (fightscreen.go:4649) for one player.
 func (r reader) winCount(k iniKeys, pre string) WinCount {
-	w := WinCount{
+	return r.modeText(k, pre, ".", "")
+}
+
+// modeText reads what the mode sections share (fightscreen.go:4350-4690):
+// the position, text, bg, top and enabled keys under pre, and the format keys
+// (always unprefixed) with the separators the section starts from.
+func (r reader) modeText(k iniKeys, pre, decimalSeparator, integerSeparator string) ModeText {
+	w := ModeText{
 		Text:    text(k, pre+"text.", "", 0, 0),
 		Bg:      r.element(k, pre+"bg.", 0),
 		Top:     r.element(k, pre+"top.", 0),
 		Enabled: map[string]bool{},
+
+		IntegerSeparator: integerSeparator,
+		DecimalSeparator: decimalSeparator,
 	}
+	if value, ok := k.quoted("format.integer.separator"); ok {
+		w.IntegerSeparator = value
+	}
+	if value, ok := k.quoted("format.decimal.separator"); ok {
+		w.DecimalSeparator = value
+	}
+	k.ints("format.integer.pad", &w.IntegerPad)
+	k.ints("format.decimal.places", &w.DecimalPlaces)
+	k.floats("score.min", &w.Min)
+	k.floats("score.max", &w.Max)
 	k.ints(pre+"pos", &w.Pos[0], &w.Pos[1])
 	for key := range k {
 		if mode, ok := strings.CutPrefix(key, pre+"enabled."); ok {

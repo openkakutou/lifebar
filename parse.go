@@ -963,8 +963,19 @@ func (r reader) announcement(k iniKeys, pre string, layerNo int) Announcement {
 	}
 	k.ints(pre+"snd", &a.Sound.Group, &a.Sound.Number)
 	k.ints(pre+"displaytime", &a.DisplayTime)
+	for i := range announcementLayers {
+		layer := r.element(k, fmt.Sprintf("%sbg%d.", pre, i), 2)
+		if layer.HasAnim || layer.HasSprite {
+			a.Bg = append(a.Bg, layer)
+		}
+	}
+	a.Top = r.element(k, pre+"top.", layerNo)
 	return a
 }
+
+// announcementLayers is how many background layers an announcement reads,
+// bg0 to bg31 (ReadAnimLayout over a [32]AnimLayout, fightscreen.go:3359).
+const announcementLayers = 32
 
 // round is readFightScreenRound (fightscreen.go:3342).
 func (r reader) round(k iniKeys) Round {

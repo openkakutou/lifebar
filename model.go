@@ -610,6 +610,10 @@ type Announcement struct {
 	Text        Text     `json:"text"`
 	Element     Element  `json:"element"`
 	DisplayTime int      `json:"displayTime"` // -2 by default
+	// Bg are the layers drawn under the call, from bg0 to bg31, those that
+	// name a sprite or an action; Top is the layer drawn over it.
+	Bg  []Element `json:"bg,omitempty"`
+	Top Element   `json:"top"`
 }
 
 // Round is the [Round] section. Times are in ticks. Its win2-4, ai.win and

@@ -1530,3 +1530,49 @@ func parseSource(t *testing.T, src string) Lifebar {
 	lb, _ := Parse(src)
 	return lb
 }
+
+// A call is drawn over the layers bg0 to bg31 and under its top layer
+// (fightscreen.go:3359-3374, 3376-3380, 3388-3414): the layers that name
+// nothing are not kept, the others stay in order.
+func TestParse_ReadsTheBackgroundLayersAndTheTopOfEachCall(t *testing.T) {
+	lb, _ := Parse("[Round]\n" +
+		"fight.bg1.spr = 5,1\n" +
+		"fight.bg3.spr = 5,3\n" +
+		"fight.top.spr = 5,9\n" +
+		"round.single.bg0.spr = 6,0\n" +
+		"round.default.top.spr = 6,9\n" +
+		"ko.bg31.spr = 7,31\n" +
+		"p2.win.bg2.spr = 8,2\n" +
+		"p2.win.text = \"%s\"\n")
+
+	r := lb.Round
+	if got := spritesOf(r.Fight.Bg); !slices.Equal(got, []SpriteRef{{5, 1}, {5, 3}}) {
+		t.Errorf("fight layers = %v, want [{5 1} {5 3}]", got)
+	}
+	if !r.Fight.Top.HasSprite || r.Fight.Top.Sprite != (SpriteRef{5, 9}) {
+		t.Errorf("fight top = %+v, want sprite 5,9", r.Fight.Top)
+	}
+	if got := spritesOf(r.RoundSingle.Bg); !slices.Equal(got, []SpriteRef{{6, 0}}) {
+		t.Errorf("round.single layers = %v, want [{6 0}]", got)
+	}
+	if r.RoundDefault.Top.Sprite != (SpriteRef{6, 9}) {
+		t.Errorf("round.default top = %+v, want sprite 6,9", r.RoundDefault.Top)
+	}
+	if got := spritesOf(r.Ko.Bg); !slices.Equal(got, []SpriteRef{{7, 31}}) {
+		t.Errorf("ko layers = %v, want [{7 31}]", got)
+	}
+	if got := spritesOf(r.Win[1].Bg); !slices.Equal(got, []SpriteRef{{8, 2}}) {
+		t.Errorf("player 2's win layers = %v, want [{8 2}]", got)
+	}
+	if len(r.Win[0].Bg) != 0 || len(r.Dko.Bg) != 0 {
+		t.Errorf("layers where none are written: win 1 %v, dko %v", r.Win[0].Bg, r.Dko.Bg)
+	}
+}
+
+func spritesOf(layers []Element) []SpriteRef {
+	var out []SpriteRef
+	for _, e := range layers {
+		out = append(out, e.Sprite)
+	}
+	return out
+}

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-24
+
+### Added
+- The layers of a call: `Announcement.Bg` (the layers `bg0` to `bg31` that name a sprite or an action, in order) and `Announcement.Top` are read for the round, fight, KO, double KO, time over, draw and win calls, and `View.Draw` draws them under and over the call as Ikemen GO does (`fightscreen.go:4036-4160`). A lifebar that draws its FIGHT! in four pieces (`fight.bg1` to `fight.bg3`) shows all four.
+- `round.single`: in the first round of a match each side wins with one round (`State.WinsNeeded` of 1 on both sides) the round call is the single round's, drawn over the default one, as Ikemen GO's `roundIsSingle` (`system.go:1986`); the default call's text gives way to the text of the call over it.
+
+### Changed
+- A round's own call (`round1.` to `round9.`) is drawn over the default call, not instead of it, as Ikemen GO draws it.
+
 ## [0.18.0] - 2026-12-24
 
 ### Added

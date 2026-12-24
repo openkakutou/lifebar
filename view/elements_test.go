@@ -1,7 +1,10 @@
 package view
 
 import (
+	"slices"
 	"testing"
+
+	"github.com/openkakutou/lifebar"
 )
 
 // Each face is the fighters' portrait placed at its [Face] pos less the
@@ -156,4 +159,88 @@ func TestAddCalls_DrawsNothingBeforeACallIsDue(t *testing.T) {
 	v := fullView(t)
 	v.addCalls(&State{})
 	equalOps(t, v.out.Ops, nil)
+}
+
+// A call draws its layers bg0 to bg31 in order, then its own element and text,
+// then its top layer (fightscreen.go:4136-4143).
+func TestAddCalls_DrawsTheLayersOfACallAroundIt(t *testing.T) {
+	v := fullView(t)
+	fight := lifebar.Announcement{Element: solidAt(5, [2]float32{})}
+	fight.Bg = []lifebar.Element{solidAt(6, [2]float32{}), solidAt(7, [2]float32{})}
+	fight.Top = solidAt(8, [2]float32{})
+	v.lb.Round.Fight = fight
+	v.addCalls(&State{Round: 1, Calls: [4]Shown{{Call: CallFight}}})
+	var groups []int
+	for _, op := range ofKind(v.out.Ops, OpSprite) {
+		groups = append(groups, op.Group)
+	}
+	if !slices.Equal(groups, []int{6, 7, 5, 8}) {
+		t.Errorf("sprites drawn = %v, want the layers 6 and 7, the call 5, its top 8", groups)
+	}
+}
+
+// Round 1 of a match each side wins with one round is the single round: its call
+// is drawn over the default one; with more rounds to win only the default is
+// drawn (fightscreen.go:3673, 4056, 4093-4110; system.go:1986).
+func TestAddCalls_TheFirstRoundOfASingleRoundMatchShowsTheSingleCall(t *testing.T) {
+	v := fullView(t)
+	v.lb.Round.RoundSingle = lifebar.Announcement{Element: solidAt(9, [2]float32{})}
+	for _, c := range []struct {
+		name   string
+		round  int
+		needed [2]int
+		want   []int
+	}{
+		{"one round to win each", 1, [2]int{1, 1}, []int{12, 9}},
+		{"two rounds to win", 1, [2]int{2, 2}, []int{12}},
+		{"one side needs two", 1, [2]int{1, 2}, []int{12}},
+		{"a later round", 2, [2]int{1, 1}, []int{12}},
+	} {
+		*v.out = List{}
+		v.addCalls(&State{Round: c.round, WinsNeeded: c.needed, Calls: [4]Shown{{Call: CallRound}}})
+		var groups []int
+		for _, op := range ofKind(v.out.Ops, OpSprite) {
+			groups = append(groups, op.Group)
+		}
+		if !slices.Equal(groups, c.want) {
+			t.Errorf("%s: sprites drawn %v, want %v", c.name, groups, c.want)
+		}
+	}
+}
+
+// The default call's text gives way to the text of the call over it, which
+// takes the round number too; a round's own call is drawn over the default one,
+// and the single round's top layer over the default top (fightscreen.go:4085-4160).
+func TestAddCalls_TheTextAndTheTopOfTheCallOverTheDefaultReplaceThem(t *testing.T) {
+	v := fullView(t)
+	r := &v.lb.Round
+	r.RoundDefault.Top = solidAt(5, [2]float32{})
+	written := func(text string) lifebar.Text {
+		t := r.RoundDefault.Text
+		t.Text = text
+		return t
+	}
+	r.RoundSingle = lifebar.Announcement{Text: written("Get Ready"), Top: solidAt(6, [2]float32{})}
+	r.Round[1] = lifebar.Announcement{Element: solidAt(7, [2]float32{}), Text: written("Number %i")}
+	for _, c := range []struct {
+		name   string
+		st     State
+		groups []int
+		texts  []string
+	}{
+		{"single", State{Round: 1, WinsNeeded: [2]int{1, 1}}, []int{12, 6}, []string{"Get Ready"}},
+		{"numbered", State{Round: 2, WinsNeeded: [2]int{3, 3}}, []int{12, 7, 5}, []string{"Number 2"}},
+		{"default", State{Round: 3, WinsNeeded: [2]int{3, 3}}, []int{12, 5}, []string{"Round 3"}},
+	} {
+		*v.out = List{}
+		c.st.Calls[0] = Shown{Call: CallRound}
+		v.addCalls(&c.st)
+		var groups []int
+		for _, op := range ofKind(v.out.Ops, OpSprite) {
+			groups = append(groups, op.Group)
+		}
+		if !slices.Equal(groups, c.groups) || !slices.Equal(v.out.Texts, c.texts) {
+			t.Errorf("%s: sprites %v and texts %q, want %v and %q", c.name, groups, v.out.Texts, c.groups, c.texts)
+		}
+	}
 }

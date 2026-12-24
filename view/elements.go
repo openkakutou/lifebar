@@ -296,32 +296,56 @@ func (v *View) addWinIcons(st *State, ticks int) {
 // addCalls adds the round, fight and KO calls showing, at the [Round] pos
 // (fs.go:4030-4200).
 func (v *View) addCalls(st *State) {
-	s := v.screen()
-	pos := v.lb.Round.Pos
 	for _, shown := range st.Calls {
-		if shown.Call == CallNone {
-			continue
-		}
-		a := v.announcement(shown.Call, st)
-		for layer := FirstLayer; layer <= LastLayer; layer++ {
-			v.beginLayer(layer)
-			v.beginOwner(SectionRound, SharedSide)
-			v.addElement(s, &a.Element, pos, layer, shown.Elapsed)
-		}
-		if a.Text.Text != "" {
-			v.beginOwner(SectionRound, SharedSide)
-			v.addText(s, &a.Text, pos, callText(a.Text.Text, st.Round, st.WinnerNames), shown.Elapsed)
+		switch shown.Call {
+		case CallNone:
+		case CallRound:
+			v.addRoundCall(st, shown.Elapsed)
+		default:
+			v.addAnnouncement(v.announcement(shown.Call, st), shown.Elapsed, st.Round, st.WinnerNames)
 		}
 	}
 }
 
-// announcement is the lifebar's announcement of a call shown, in round
-// st.Round and, for a win, of the side st.Winner.
+// addAnnouncement adds an announcement: its layers, its element and its text,
+// then its top layer.
+func (v *View) addAnnouncement(a *lifebar.Announcement, elapsed, roundNo int, names []string) {
+	v.addLayers(a.Bg, elapsed)
+	v.addCallElement(&a.Element, elapsed)
+	if a.Text.Text != "" {
+		v.addCallText(&a.Text, callText(a.Text.Text, roundNo, names), elapsed)
+	}
+	v.addCallElement(&a.Top, elapsed)
+}
+
+// addLayers adds the layers of a call, in order.
+func (v *View) addLayers(layers []lifebar.Element, elapsed int) {
+	for i := range layers {
+		v.addCallElement(&layers[i], elapsed)
+	}
+}
+
+// addCallElement adds an element of a call at the [Round] pos, on its layer.
+func (v *View) addCallElement(e *lifebar.Element, elapsed int) {
+	s := v.screen()
+	for layer := FirstLayer; layer <= LastLayer; layer++ {
+		v.beginLayer(layer)
+		v.beginOwner(SectionRound, SharedSide)
+		v.addElement(s, e, v.lb.Round.Pos, layer, elapsed)
+	}
+}
+
+// addCallText adds the text of a call at the [Round] pos.
+func (v *View) addCallText(t *lifebar.Text, text string, elapsed int) {
+	v.beginOwner(SectionRound, SharedSide)
+	v.addText(v.screen(), t, v.lb.Round.Pos, text, elapsed)
+}
+
+// announcement is the lifebar's announcement of a call shown but the round
+// call, for a win of the side st.Winner.
 func (v *View) announcement(c Call, st *State) *lifebar.Announcement {
 	r := &v.lb.Round
 	switch c {
-	case CallRound:
-		return roundCall(r, st.Round)
 	case CallFight:
 		return &r.Fight
 	case CallWin:
@@ -336,14 +360,66 @@ func (v *View) announcement(c Call, st *State) *lifebar.Announcement {
 	return &r.Ko
 }
 
-// roundCall is the round call of round roundNo: its own when the lifebar
-// draws one, else round.default.
-func roundCall(r *lifebar.Round, roundNo int) *lifebar.Announcement {
-	if roundNo >= 1 && roundNo <= len(r.Round) && drawable(&r.Round[roundNo-1]) {
-		return &r.Round[roundNo-1]
+// addRoundCall adds the round call as Ikemen GO draws it (fightscreen.go:
+// 4036-4143): the default call's layers, those of the single round call when
+// it is the one, the default call, then the call of the round over it and its
+// top layer. The default call shows its text only when the round's call has
+// none.
+func (v *View) addRoundCall(st *State, elapsed int) {
+	r := &v.lb.Round
+	ref := roundCall(r, st)
+	v.addLayers(r.RoundDefault.Bg, elapsed)
+	if ref == &r.RoundSingle {
+		v.addLayers(ref.Bg, elapsed)
 	}
-	return &r.RoundDefault
+	v.addCallElement(&r.RoundDefault.Element, elapsed)
+	if ref == nil || ref.Text.Text == "" {
+		v.addCallText(&r.RoundDefault.Text, callText(r.RoundDefault.Text.Text, st.Round, nil), elapsed)
+	}
+	top := &r.RoundDefault.Top
+	if ref != nil {
+		v.addCallElement(&ref.Element, elapsed)
+		if ref.Text.Text != "" {
+			v.addCallText(&ref.Text, callText(ref.Text.Text, st.Round, nil), elapsed)
+		}
+		if ref == &r.RoundSingle && drawableElement(&ref.Top) {
+			top = &ref.Top
+		}
+	}
+	v.addCallElement(top, elapsed)
 }
+
+// roundCall is the call of the round over the default one: the single round's
+// in the first round of a match each side wins with one round, else the
+// round's own when the lifebar draws one, else none.
+func roundCall(r *lifebar.Round, st *State) *lifebar.Announcement {
+	if singleRound(st) && (drawable(&r.RoundSingle) || len(r.RoundSingle.Bg) > 0) {
+		return &r.RoundSingle
+	}
+	if st.Round >= 1 && st.Round <= len(r.Round) && drawable(&r.Round[st.Round-1]) {
+		return &r.Round[st.Round-1]
+	}
+	return nil
+}
+
+// singleRound reports the first round of a match in which each side needs one
+// round more than it has won at most: both are on their decisive round
+// (system.go:1986, 2536).
+func singleRound(st *State) bool {
+	if st.Round != 1 {
+		return false
+	}
+	for side := range st.WinsNeeded {
+		needed := st.WinsNeeded[side]
+		if needed < 1 || len(st.Wins[side]) < needed-1 {
+			return false
+		}
+	}
+	return true
+}
+
+// drawableElement reports an element with a sprite or an action.
+func drawableElement(e *lifebar.Element) bool { return e.HasAnim || e.HasSprite }
 
 // drawable reports a call with something to show.
 func drawable(c *lifebar.Announcement) bool {

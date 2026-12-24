@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-24
+
+### Added
+- `DocumentEntry.After` (wire key `"after"`, absent when 0): an entry to add is written after the key line it names, with the comments and blank lines after that line kept after it, instead of only after the last key line of its section; `Write` refuses a line that is not a key line of that section in the original. Without it, as before.
+
 ## [0.16.1] - 2026-12-24
 
 ### Fixed

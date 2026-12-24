@@ -313,3 +313,68 @@ func TestWrite_RefusesANewEntryPlacedBeforeAnOriginalOne(t *testing.T) {
 		t.Error("want an error")
 	}
 }
+
+func TestWrite_InsertsANewEntryAfterTheEntryItNames(t *testing.T) {
+	original := "[A]\na = 1\n; about b\nb = 2 ; kept\n\nc = 3\n[B]\nb = 9\n"
+	doc := ReadDocument(original)
+	entries := doc.Sections[0].Entries
+	doc.Sections[0].Entries = []DocumentEntry{
+		entries[0],
+		{Key: "n", Value: "x", After: entries[0].Line},
+		entries[1],
+		entries[2],
+	}
+	checkWritten(t, original, doc, "[A]\na = 1\nn = x\n; about b\nb = 2 ; kept\n\nc = 3\n[B]\nb = 9\n")
+}
+
+func TestWrite_KeepsTheOrderOfSeveralNewEntriesAfterTheSameEntry(t *testing.T) {
+	original := "[A]\na = 1\nb = 2\n"
+	doc := ReadDocument(original)
+	entries := doc.Sections[0].Entries
+	doc.Sections[0].Entries = []DocumentEntry{
+		entries[0],
+		{Key: "n1", Value: "x", After: entries[0].Line},
+		{Key: "n2", Value: "y", After: entries[0].Line},
+		entries[1],
+	}
+	checkWritten(t, original, doc, "[A]\na = 1\nn1 = x\nn2 = y\nb = 2\n")
+}
+
+func TestWrite_PlacesANewEntryAfterTheLastOneWhenItNamesIt(t *testing.T) {
+	original := "[A]\na = 1\n; note\n"
+	doc := ReadDocument(original)
+	doc.Sections[0].Entries = append(doc.Sections[0].Entries,
+		DocumentEntry{Key: "n", Value: "x", After: doc.Sections[0].Entries[0].Line})
+	checkWritten(t, original, doc, "[A]\na = 1\nn = x\n; note\n")
+}
+
+func TestWrite_PutsANewEntryThatNamesNoneAfterTheLastKeyLineAsBefore(t *testing.T) {
+	original := "[A]\na = 1\nb = 2\n"
+	doc := ReadDocument(original)
+	entries := doc.Sections[0].Entries
+	doc.Sections[0].Entries = []DocumentEntry{entries[0], entries[1], {Key: "n", Value: "x"}}
+	checkWritten(t, original, doc, "[A]\na = 1\nb = 2\nn = x\n")
+}
+
+func TestWrite_RefusesAnEntryThatFollowsALineThatIsNotAKeyLineOfItsSection(t *testing.T) {
+	original := "[A]\na = 1\n; note\n[B]\nb = 2\n"
+	doc := ReadDocument(original)
+	entries := doc.Sections[0].Entries
+	for _, after := range []int{3, 5, 99} {
+		doc.Sections[0].Entries = []DocumentEntry{entries[0], {Key: "n", Value: "x", After: after}}
+		if _, err := Write([]byte(original), doc); err == nil {
+			t.Errorf("after line %d: want an error", after)
+		}
+	}
+}
+
+func TestDocumentEntry_ReadsAfterFromJSONAndLeavesItOutWhenZero(t *testing.T) {
+	var e DocumentEntry
+	if err := json.Unmarshal([]byte(`{"key":"k","value":"v","line":0,"after":4}`), &e); err != nil || e.After != 4 {
+		t.Fatalf("got %+v, %v", e, err)
+	}
+	out, _ := json.Marshal(DocumentEntry{Key: "k", Value: "v", Line: 2})
+	if strings.Contains(string(out), "after") {
+		t.Errorf("a read entry carries no after: %s", out)
+	}
+}

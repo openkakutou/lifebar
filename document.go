@@ -25,6 +25,12 @@ type DocumentEntry struct {
 	Value string `json:"value"`
 	// Line is the 1-based line of the entry; 0 marks an entry to add.
 	Line int `json:"line"`
+	// After, on an entry to add, is the line of the entry of the original it
+	// is written after (comments and blank lines after that entry stay after
+	// the new line); 0 puts it after the last key line of its section. A
+	// host keeps the entry in Entries right after the one it names, as the
+	// file will read. ReadDocument leaves it 0.
+	After int `json:"after,omitempty"`
 }
 
 // ReadDocument lists the sections of src and one entry per key line, with the

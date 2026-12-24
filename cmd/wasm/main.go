@@ -17,7 +17,7 @@
 //
 //	load(defBytes)                    parse a fight.def (Uint8Array)
 //	document(defBytes)                ReadDocument: the sections and key lines of a fight.def
-//	write(defBytes, documentJSON)     Write: defBytes with the changes of the document; defBytes is empty for a new file
+//	write(defBytes, documentJSON)     Write: defBytes with the changes of the document; defBytes is empty for a new file; an entry to add may carry "after", the line of the entry it follows
 //	place(requestsJSON)               Screen.Place for each request
 //	clips(requestsJSON)               Bar.Clips for each request
 //	teamLayout(lifebarJSON, mode, n)  Lifebar.Layout; mode is single, simul, turns or tag

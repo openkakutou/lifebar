@@ -13,8 +13,9 @@ import (
 //
 //   - An entry whose value differs has its value replaced on its line; a key
 //     line without "=" gets " = value" after the key.
-//   - An entry without a line is inserted after the last key line of its
-//     section (after the header when it has none), in document order.
+//   - An entry without a line is inserted after the key line named by its
+//     After, else after the last key line of its section (after the header
+//     when it has none), in document order.
 //   - A section without a line is appended after a blank line.
 //   - An entry or section of original that doc lacks is removed; a section
 //     goes with every line up to the next line starting with "[".
@@ -100,7 +101,14 @@ func (p *plan) reconcileEntries(s iniSection, want DocumentSection) error {
 	}
 	for _, e := range want.Entries {
 		if e.Line == 0 {
-			p.inserted[anchor] = append(p.inserted[anchor], e)
+			at := anchor
+			if e.After != 0 {
+				if !slices.ContainsFunc(original, func(o DocumentEntry) bool { return o.Line == e.After }) {
+					return fmt.Errorf("section %q key %q: line %d is not a key line of the section in the original", want.Name, e.Key, e.After)
+				}
+				at = e.After
+			}
+			p.inserted[at] = append(p.inserted[at], e)
 			continue
 		}
 		i := slices.IndexFunc(original, func(o DocumentEntry) bool { return o.Line == e.Line })

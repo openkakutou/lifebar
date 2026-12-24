@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-24
+
+### Fixed
+- Sprite sheets of version 1 are read as Ikemen GO reads them (sff v0.12.0, fnt v0.4.1): a sprite that links to another shows that one, with its palette, and not the sprite before it. Two lifebars of a real collection change.
+
 ## [0.16.0] - 2026-12-24
 
 ### Added

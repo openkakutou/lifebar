@@ -123,17 +123,18 @@ type Section string
 
 // The sections. Their names are the ones of the wire.
 const (
-	SectionLife    Section = "lifebar"
-	SectionPower   Section = "powerbar"
-	SectionGuard   Section = "guardbar"
-	SectionStun    Section = "stunbar"
-	SectionFace    Section = "face"
-	SectionName    Section = "name"
-	SectionTime    Section = "time"
-	SectionWinIcon Section = "winicon"
-	SectionCombo   Section = "combo"
-	SectionAction  Section = "action"
-	SectionRound   Section = "round"
+	SectionLife     Section = "lifebar"
+	SectionPower    Section = "powerbar"
+	SectionGuard    Section = "guardbar"
+	SectionStun     Section = "stunbar"
+	SectionFace     Section = "face"
+	SectionName     Section = "name"
+	SectionTime     Section = "time"
+	SectionWinIcon  Section = "winicon"
+	SectionCombo    Section = "combo"
+	SectionAction   Section = "action"
+	SectionRound    Section = "round"
+	SectionWinCount Section = "wincount"
 )
 
 // OwnerSpan says that Ops[From:To] belong to the element of Section on Side:
@@ -229,11 +230,17 @@ var ErrNoDef = errors.New("view: the fight.def cannot be read")
 // A file that cannot be loaded is reported, not fatal: the view then draws
 // without it, as the lifebar would without that sprite sheet or font.
 func Open(fsys fs.FS, def string, roots ...string) (*View, []lifebar.FileError, error) {
+	return OpenWith(fsys, def, lifebar.Options{}, roots...)
+}
+
+// OpenWith is Open for a lifebar run under the screenpack o describes (see
+// lifebar.Options).
+func OpenWith(fsys fs.FS, def string, o lifebar.Options, roots ...string) (*View, []lifebar.FileError, error) {
 	src, err := fs.ReadFile(fsys, def)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", ErrNoDef, err)
 	}
-	lb, _ := lifebar.Parse(string(src))
+	lb, _ := lifebar.ParseWith(string(src), o)
 	res, problems := lifebar.LoadFiles(fsys, def, lb.Files, roots...)
 	return New(&lb, res, fsys), problems, nil
 }
@@ -323,6 +330,7 @@ func (v *View) Draw(l *List, s *State, tick int) {
 	v.paint(l, tick, &v.fr, s.Seconds)
 	v.addFaces(tick, &s.Faces)
 	v.addWinIcons(s, tick)
+	v.addWinCounts(s, tick)
 	v.addCombos(s, tick)
 	v.addMessages(s, tick)
 	v.addCalls(s)

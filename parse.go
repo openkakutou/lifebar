@@ -57,6 +57,11 @@ var modelledSections = map[string]func(r reader, lb *Lifebar, s iniSection){
 			lb.WinIcon[i] = r.winIcon(s.forPlayer("p", i+1), playerPrefix(i))
 		}
 	},
+	"wincount": func(r reader, lb *Lifebar, s iniSection) {
+		for i := range lb.WinCount {
+			lb.WinCount[i] = r.winCount(s.forPlayer("p", i+1), playerPrefix(i))
+		}
+	},
 	"time": func(r reader, lb *Lifebar, s iniSection) {
 		lb.Time = r.time(s.keys)
 	},
@@ -79,7 +84,7 @@ var modelledSections = map[string]func(r reader, lb *Lifebar, s iniSection){
 // does not model yet. They are not reported as ignored.
 var unmodelledSections = map[string]bool{
 	"fightfx": true, "timer": true, "score": true, "match": true,
-	"ailevel": true, "wincount": true, "mode": true,
+	"ailevel": true, "mode": true,
 }
 
 // Parse reads a fight.def as Ikemen GO's loadFightScreen does (src/fightscreen.go
@@ -88,8 +93,30 @@ var unmodelledSections = map[string]bool{
 // warnings. Only the first section of each kind is read; a modelled section
 // the file lacks keeps the defaults of an empty one.
 func Parse(src string) (Lifebar, []Warning) {
+	return ParseWith(src, Options{})
+}
+
+// Options is what the host knows that a fight.def does not say.
+type Options struct {
+	// MotifLocalcoord is the localcoord of the screenpack (the motif) the
+	// lifebar runs under: a fight screen with no [Info] localcoord takes it
+	// (fightscreen.go:4879-4892), 320 x 240 for the default motif of the engine
+	// the corpus is pinned to, 1280 x 720 for `ikemen1`. Zero, or a width or a
+	// height not above 0, is 320 x 240.
+	MotifLocalcoord [2]int
+}
+
+func (o Options) motif() [2]int {
+	if o.MotifLocalcoord[0] > 0 && o.MotifLocalcoord[1] > 0 {
+		return o.MotifLocalcoord
+	}
+	return defaultLocalcoord
+}
+
+// ParseWith is Parse for a lifebar run under the screenpack o describes.
+func ParseWith(src string, o Options) (Lifebar, []Warning) {
 	sections := tokenize(src)
-	lb := Lifebar{Localcoord: readLocalcoord(sections), DoubleRes: readDoubleRes(sections)}
+	lb := Lifebar{Localcoord: readLocalcoord(sections, o.motif()), DoubleRes: readDoubleRes(sections)}
 	var warnings []Warning
 	lb.Animations, warnings = readAnimations(sections)
 	// Ikemen GO picks the combo syntax from the [Info] ikemenversion seen so far.
@@ -157,8 +184,8 @@ func readDoubleRes(sections []iniSection) bool {
 
 // readLocalcoord reads [Info] localcoord from the first [Info] section only
 // (fightscreen.go:4883-4893).
-func readLocalcoord(sections []iniSection) [2]int {
-	localcoord := defaultLocalcoord
+func readLocalcoord(sections []iniSection, motif [2]int) [2]int {
+	localcoord := motif
 	for _, s := range sections {
 		if s.name == "info" {
 			s.keys.ints("localcoord", &localcoord[0], &localcoord[1])
@@ -621,6 +648,17 @@ func (r reader) powerBar(k iniKeys, pre string) PowerBar {
 	}
 	k.flag(pre+"levelbars", &p.LevelBars)
 	k.flag(pre+"scalefill", &p.ScaleFill)
+	// Level sounds (fightscreen.go:1006-1016): the player's key, else the shared one.
+	for i := range p.LevelSnd {
+		p.LevelSnd[i] = SoundRef{Group: -1, Number: -1}
+		if !k.ints(fmt.Sprintf("%slevel%d.snd", pre, i+1), &p.LevelSnd[i].Group, &p.LevelSnd[i].Number) {
+			k.ints(fmt.Sprintf("level%d.snd", i+1), &p.LevelSnd[i].Group, &p.LevelSnd[i].Number)
+		}
+	}
+	p.LevelMaxSnd = SoundRef{Group: -1, Number: -1}
+	if !k.ints(pre+"levelmax.snd", &p.LevelMaxSnd.Group, &p.LevelMaxSnd.Number) {
+		k.ints("levelmax.snd", &p.LevelMaxSnd.Group, &p.LevelMaxSnd.Number)
+	}
 	return p
 }
 
@@ -771,6 +809,25 @@ func (r reader) winIcon(k iniKeys, pre string) WinIcon {
 	k.ints(pre+"pos", &w.Pos[0], &w.Pos[1])
 	k.ints(pre+"iconoffset", &w.IconOffset[0], &w.IconOffset[1])
 	k.ints("useiconupto", &w.UseIconUpTo)
+	return w
+}
+
+// winCount is readFightScreenWinCount (fightscreen.go:4649) for one player.
+func (r reader) winCount(k iniKeys, pre string) WinCount {
+	w := WinCount{
+		Text:    text(k, pre+"text.", "", 0, 0),
+		Bg:      r.element(k, pre+"bg.", 0),
+		Top:     r.element(k, pre+"top.", 0),
+		Enabled: map[string]bool{},
+	}
+	k.ints(pre+"pos", &w.Pos[0], &w.Pos[1])
+	for key := range k {
+		if mode, ok := strings.CutPrefix(key, pre+"enabled."); ok {
+			var on bool
+			k.flag(key, &on)
+			w.Enabled[mode] = on
+		}
+	}
 	return w
 }
 

@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: [001]
 ---
 # Real-file corpus test
@@ -10,4 +10,6 @@ Parse every lifebar of the real corpus already used by `character`/`stage` (loca
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, validated against real lifebar packs; every rule grounded in Ikemen GO's source (`fightscreen.go`, cited by file:line and commit).
 
 ## Acceptance Criteria
-- [ ] A test or command parses the whole corpus and lists failures by file
+- [x] A test or command parses the whole corpus and lists failures by file
+
+See `.vibe/decisions/011-the-real-lifebar-corpus.md`.

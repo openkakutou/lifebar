@@ -16,6 +16,9 @@ const (
 	Portraits = 2 * MaxPlayers
 )
 
+// NoDrawLimit is the limit of draw games of a side that has none.
+const NoDrawLimit = -1
+
 // NoTimeLimit is the seconds left of a round without a time limit.
 const NoTimeLimit = -1
 
@@ -282,7 +285,21 @@ type State struct {
 	// Wins are the rounds each side won, WinsNeeded how many it takes to win.
 	Wins       [2][]Win `json:"wins"`
 	WinsNeeded [2]int   `json:"winsNeeded"`
-	Combos     [2]Combo `json:"combos"`
+	// Draws is the draw games played so far in the match, MaxDraws each side's
+	// limit of them (NoDrawLimit for none: what a JSON state with no "maxDraws"
+	// says) and PersistRounds that the game keeps its rounds from one match to
+	// the next. With the wins they say whether a round is the final one
+	// (system.go:1997, roundIsFinal).
+	Draws int `json:"draws"`
+	// Mode is the game mode ("versus", "arcade", "training", "survival",
+	// "watch"...: the names of the `enabled.` keys of the mode sections) and
+	// WinCounts the wins of each side in a row: the [WinCount] of a side shows
+	// in the modes it lists.
+	Mode          string   `json:"mode"`
+	WinCounts     [2]int   `json:"winCounts"`
+	MaxDraws      [2]int   `json:"maxDraws"`
+	PersistRounds bool     `json:"persistRounds"`
+	Combos        [2]Combo `json:"combos"`
 	// Calls are the calls on screen: round, fight, KO, then win, CallNone in the
 	// slots of those not showing. Winner is the winning side of the win call,
 	// WinnerNames the names of its team in slot order (the %s of the call's text).

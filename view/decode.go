@@ -15,7 +15,7 @@ import (
 // fiftieth of the time, which a lifebar drawn every frame in WebAssembly needs:
 // reflection there costs more than the composition itself.
 func DecodeState(data []byte, s *State) error {
-	*s = State{}
+	*s = State{MaxDraws: [2]int{NoDrawLimit, NoDrawLimit}}
 	d := decoder{data: data}
 	d.state(s)
 	d.skipSpace()
@@ -354,6 +354,16 @@ func (d *decoder) state(s *State) {
 			})
 		case "winsNeeded":
 			d.winsNeeded(&s.WinsNeeded)
+		case "mode":
+			d.string(&s.Mode)
+		case "winCounts":
+			d.ints(s.WinCounts[:])
+		case "draws":
+			d.int(&s.Draws)
+		case "maxDraws":
+			d.ints(s.MaxDraws[:])
+		case "persistRounds":
+			d.bool(&s.PersistRounds)
 		case "combos":
 			d.array(func(i int) {
 				if i < len(s.Combos) {

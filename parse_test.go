@@ -1576,3 +1576,88 @@ func spritesOf(layers []Element) []SpriteRef {
 	}
 	return out
 }
+
+// The power bar's level sounds: levelN.snd for N 1 to 9 and levelmax.snd, the
+// player's own key first and the shared one when it has none, -1 for none
+// (fightscreen.go:1006-1016). 17 of the 19 real lifebars of the corpus write them.
+func TestParse_ReadsThePowerBarLevelSounds(t *testing.T) {
+	lb, _ := Parse("[Powerbar]\n" +
+		"p1.level1.snd = 11, 1\n" +
+		"level1.snd = 5, 6\n" +
+		"level2.snd = 7, 8\n" +
+		"p2.level9.snd = 9, 99\n" +
+		"p1.levelmax.snd = 20, 21\n" +
+		"levelmax.snd = 30, 31\n")
+
+	one, two := lb.Power[0], lb.Power[1]
+	if one.LevelSnd[0] != (SoundRef{Group: 11, Number: 1}) || two.LevelSnd[0] != (SoundRef{Group: 5, Number: 6}) {
+		t.Errorf("level1.snd = %+v and %+v, want the player's own, then the shared one", one.LevelSnd[0], two.LevelSnd[0])
+	}
+	if one.LevelSnd[1] != (SoundRef{Group: 7, Number: 8}) || two.LevelSnd[8] != (SoundRef{Group: 9, Number: 99}) {
+		t.Errorf("level2.snd = %+v, level9.snd of player 2 = %+v", one.LevelSnd[1], two.LevelSnd[8])
+	}
+	if one.LevelSnd[2] != (SoundRef{Group: -1, Number: -1}) || one.LevelSnd[8] != (SoundRef{Group: -1, Number: -1}) {
+		t.Errorf("a level with no sound = %+v, want -1, -1", one.LevelSnd[2])
+	}
+	if one.LevelMaxSnd != (SoundRef{Group: 20, Number: 21}) || two.LevelMaxSnd != (SoundRef{Group: 30, Number: 31}) {
+		t.Errorf("levelmax.snd = %+v and %+v", one.LevelMaxSnd, two.LevelMaxSnd)
+	}
+}
+
+// A fight screen with no [Info] localcoord takes the screenpack's (fightscreen.go:4879-4892);
+// the library does not know the screenpack, the host says it, 320 x 240 when it does not.
+func TestParseWith_GivesALifebarWithoutLocalcoordTheMotifs(t *testing.T) {
+	motif := Options{MotifLocalcoord: [2]int{1280, 720}}
+
+	for _, c := range []struct {
+		name, src string
+		opts      Options
+		want      [2]int
+	}{
+		{"none given", "[Lifebar]\np1.pos = 1,1\n", Options{}, [2]int{320, 240}},
+		{"the motif's", "[Lifebar]\np1.pos = 1,1\n", motif, [2]int{1280, 720}},
+		{"its own beats the motif's", "[Info]\nlocalcoord = 640,480\n[Lifebar]\n", motif, [2]int{640, 480}},
+		{"written before any section is not read", " Localcoord = 640,480\n[Lifebar]\n", motif, [2]int{1280, 720}},
+		{"half given is none", "[Lifebar]\n", Options{MotifLocalcoord: [2]int{1280, 0}}, [2]int{320, 240}},
+	} {
+		lb, _ := ParseWith(c.src, c.opts)
+		if lb.Localcoord != c.want {
+			t.Errorf("%s: Localcoord = %v, want %v", c.name, lb.Localcoord, c.want)
+		}
+	}
+	plain, _ := Parse("[Lifebar]\n")
+	if plain.Localcoord != [2]int{320, 240} {
+		t.Errorf("Parse: Localcoord = %v, want 320 x 240 as before", plain.Localcoord)
+	}
+}
+
+// [WinCount] (fightscreen.go:4649): a text per player with %s for the wins, a
+// background and a top, drawn in the game modes it lists as enabled.
+func TestParse_ReadsTheWinCountOfEachPlayerAndTheModesItShowsIn(t *testing.T) {
+	lb, _ := Parse("[WinCount]\n" +
+		"p1.pos = 141,8\n" +
+		"p1.text.font = 3,0,-1\n" +
+		"p1.text.text = WINS %s\n" +
+		"p1.enabled.versus = 1\n" +
+		"p1.enabled.versuscoop = 0\n" +
+		"p2.pos = 178,8\n" +
+		"p2.text.font = 3,0,1\n" +
+		"p2.text.text = WINS %s\n" +
+		"p2.enabled.versus = 1\n" +
+		"p2.enabled.watch = 1\n")
+
+	one, two := lb.WinCount[0], lb.WinCount[1]
+	if one.Pos != [2]int{141, 8} || one.Text.Font.No != 3 || one.Text.Text != "WINS %s" {
+		t.Errorf("player 1 = %+v", one)
+	}
+	if !one.Enabled["versus"] || one.Enabled["versuscoop"] || one.Enabled["watch"] {
+		t.Errorf("player 1 enabled = %v, want versus only", one.Enabled)
+	}
+	if two.Pos != [2]int{178, 8} || !two.Enabled["versus"] || !two.Enabled["watch"] {
+		t.Errorf("player 2 = %+v", two)
+	}
+	plain, warnings := Parse("[Lifebar]\n")
+	if plain.WinCount[0].Text.Font.No != -1 || len(warnings) != 0 {
+		t.Errorf("no [WinCount]: %+v, warnings %v", plain.WinCount[0], warnings)
+	}
+}

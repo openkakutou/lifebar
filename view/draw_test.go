@@ -319,3 +319,19 @@ func TestFontSample_ReportsAFontThatIsNotDrawnAndKeepsAnUnknownCharacterAsASpace
 		t.Errorf("gap = %v, want more than two glyph widths, a space between", glyphs[1].X-glyphs[0].X)
 	}
 }
+
+func TestOpenWith_ReadsALifebarWithoutLocalcoordAtTheMotifsAndOpenKeepsTheDefault(t *testing.T) {
+	fsys := fstest.MapFS{"fight.def": {Data: []byte("[Lifebar]\np1.pos = 10,10\n")}}
+
+	plain, _, err := Open(fsys, "fight.def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	motif, _, err := OpenWith(fsys, "fight.def", lifebar.Options{MotifLocalcoord: [2]int{1280, 720}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain.lb.Localcoord != [2]int{320, 240} || motif.lb.Localcoord != [2]int{1280, 720} {
+		t.Errorf("localcoord = %v with Open, %v with the motif's", plain.lb.Localcoord, motif.lb.Localcoord)
+	}
+}

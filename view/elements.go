@@ -369,7 +369,7 @@ func (v *View) addRoundCall(st *State, elapsed int) {
 	r := &v.lb.Round
 	ref := roundCall(r, st)
 	v.addLayers(r.RoundDefault.Bg, elapsed)
-	if ref == &r.RoundSingle {
+	if ref == &r.RoundSingle || ref == &r.RoundFinal {
 		v.addLayers(ref.Bg, elapsed)
 	}
 	v.addCallElement(&r.RoundDefault.Element, elapsed)
@@ -382,7 +382,7 @@ func (v *View) addRoundCall(st *State, elapsed int) {
 		if ref.Text.Text != "" {
 			v.addCallText(&ref.Text, callText(ref.Text.Text, st.Round, nil), elapsed)
 		}
-		if ref == &r.RoundSingle && drawableElement(&ref.Top) {
+		if (ref == &r.RoundSingle || ref == &r.RoundFinal) && drawableElement(&ref.Top) {
 			top = &ref.Top
 		}
 	}
@@ -396,26 +396,49 @@ func roundCall(r *lifebar.Round, st *State) *lifebar.Announcement {
 	if singleRound(st) && (drawable(&r.RoundSingle) || len(r.RoundSingle.Bg) > 0) {
 		return &r.RoundSingle
 	}
+	if finalRound(st) && (drawable(&r.RoundFinal) || len(r.RoundFinal.Bg) > 0) {
+		return &r.RoundFinal
+	}
 	if st.Round >= 1 && st.Round <= len(r.Round) && drawable(&r.Round[st.Round-1]) {
 		return &r.Round[st.Round-1]
 	}
 	return nil
 }
 
-// singleRound reports the first round of a match in which each side needs one
-// round more than it has won at most: both are on their decisive round
-// (system.go:1986, 2536).
-func singleRound(st *State) bool {
-	if st.Round != 1 {
+// finalRound reports a round after the first in which both sides are on their
+// decisive round and both have reached their limit of draw games, the game not
+// keeping its rounds (system.go:1997, roundIsFinal): a limit below 0 is never
+// reached.
+func finalRound(st *State) bool {
+	if st.PersistRounds || st.Round <= 1 {
 		return false
 	}
 	for side := range st.WinsNeeded {
-		needed := st.WinsNeeded[side]
-		if needed < 1 || len(st.Wins[side]) < needed-1 {
+		if !decisive(st, side) {
+			return false
+		}
+		if limit := st.MaxDraws[side]; limit < 0 || st.Draws < limit {
 			return false
 		}
 	}
 	return true
+}
+
+// decisive reports a side that wins the match with its next round
+// (system.go:2537).
+func decisive(st *State, side int) bool {
+	needed := st.WinsNeeded[side]
+	return needed >= 1 && len(st.Wins[side]) >= needed-1
+}
+
+// singleRound reports the first round of a match in which each side needs one
+// round more than it has won at most: both are on their decisive round
+// (system.go:1986, 2536).
+func singleRound(st *State) bool {
+	if st.PersistRounds || st.Round != 1 {
+		return false
+	}
+	return decisive(st, 0) && decisive(st, 1)
 }
 
 // drawableElement reports an element with a sprite or an action.
@@ -434,4 +457,22 @@ func callText(text string, roundNo int, names []string) string {
 		text = strings.Replace(text, "%s", name, 1)
 	}
 	return strings.ReplaceAll(text, "%s", "")
+}
+
+// addWinCounts adds each side's [WinCount] (fightscreen.go:4699, 5937-5941): in
+// a game mode the side lists as enabled, its background, its text with the
+// side's wins in place of %s, and its top.
+func (v *View) addWinCounts(st *State, ticks int) {
+	s := v.screen()
+	for side := range v.lb.WinCount {
+		wc := &v.lb.WinCount[side]
+		if st.Mode == "" || !wc.Enabled[st.Mode] || wc.Text.Font.No < 0 {
+			continue
+		}
+		v.beginOwner(SectionWinCount, side)
+		v.addElement(s, &wc.Bg, wc.Pos, wc.Bg.Layout.LayerNo, ticks)
+		text := strings.Replace(wc.Text.Text, "%s", strconv.Itoa(st.WinCounts[side]), 1)
+		v.addText(s, &wc.Text, wc.Pos, text, ticks)
+		v.addElement(s, &wc.Top, wc.Pos, wc.Top.Layout.LayerNo, ticks)
+	}
 }

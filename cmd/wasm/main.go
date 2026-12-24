@@ -26,6 +26,7 @@
 //	resolveSprites(sffBytes, requests, overrideBytes)
 //	                                  the RGBA pixels of [group, image] sprites, as sff's OpenKakutouSff.resolveSprites
 //	openView(defPath, files)          open a lifebar to compose: files is an object of Uint8Array by path, the .def and the files it names (sheet, fonts); returns { view, info }
+//	openViewWith(defPath, files, optionsJSON)  openView under a screenpack: {"motifLocalcoord":[1280,720]}, the localcoord a lifebar with no [Info] localcoord takes
 //	composeView(view, stateJSON, tick)  the draw list of a view.State at a tick, as the compact JSON of view.List.AppendJSON
 //	viewGlyph(view, font, bank, codepoint)  the RGBA pixels of a glyph of a font of the lifebar, like one resolveSprites entry
 //	viewFonts(view)                   the fonts the view draws: number, size, spacing, offset, banks, glyphs
@@ -81,12 +82,13 @@ func main() {
 		"loadSpriteSheet": export("loadSpriteSheet", 1, []string{"spriteGroups"}, loadSpriteSheet),
 		"resolveSprites":  js.FuncOf(resolveSprites),
 
-		"openView":    export("openView", 2, []string{"view", "info"}, openView),
-		"composeView": export("composeView", 3, []string{"list"}, composeView),
-		"viewGlyph":   js.FuncOf(viewGlyph),
-		"viewFonts":   export("viewFonts", 1, []string{"fonts"}, viewFonts),
-		"viewSample":  export("viewSample", 4, []string{"glyphs", "width", "height"}, viewSample),
-		"closeView":   export("closeView", 1, []string{"closed"}, closeView),
+		"openView":     export("openView", 2, []string{"view", "info"}, openView),
+		"openViewWith": export("openViewWith", 3, []string{"view", "info"}, openViewWith),
+		"composeView":  export("composeView", 3, []string{"list"}, composeView),
+		"viewGlyph":    js.FuncOf(viewGlyph),
+		"viewFonts":    export("viewFonts", 1, []string{"fonts"}, viewFonts),
+		"viewSample":   export("viewSample", 4, []string{"glyphs", "width", "height"}, viewSample),
+		"closeView":    export("closeView", 1, []string{"closed"}, closeView),
 	}))
 
 	// Registered js.Func callbacks do not keep the Go runtime alive.
@@ -470,11 +472,25 @@ func openFiles(files js.Value) (fs.FS, error) {
 }
 
 func openView(args []js.Value) (map[string]any, error) {
+	return openViewWith(append(args[:2:2], js.ValueOf("{}")))
+}
+
+// viewOptions is the host's word on the lifebar's surroundings: the screenpack's localcoord.
+type viewOptions struct {
+	MotifLocalcoord [2]int `json:"motifLocalcoord"`
+}
+
+// openViewWith is openView with a third argument, the JSON of viewOptions.
+func openViewWith(args []js.Value) (map[string]any, error) {
+	var options viewOptions
+	if err := decode(args, 2, "optionsJSON", &options); err != nil {
+		return nil, err
+	}
 	fsys, err := openFiles(args[1])
 	if err != nil {
 		return nil, err
 	}
-	opened, problems, err := view.Open(fsys, path.Clean(args[0].String()))
+	opened, problems, err := view.OpenWith(fsys, path.Clean(args[0].String()), lifebar.Options{MotifLocalcoord: options.MotifLocalcoord})
 	if err != nil {
 		return nil, err
 	}

@@ -39,8 +39,11 @@ type Lifebar struct {
 	WinIcon [2]WinIcon `json:"winIcon"`
 	Time    Time       `json:"time"`
 	Combo   [2]Combo   `json:"combo"`
-	Round   Round      `json:"round"`
-	Action  [2]Action  `json:"action"`
+	// WinCount is the [WinCount] of each player: the wins of the side in a
+	// versus match.
+	WinCount [2]WinCount `json:"winCount"`
+	Round    Round       `json:"round"`
+	Action   [2]Action   `json:"action"`
 	// HasAction says the file has an [Action] section: without one, Ikemen GO
 	// drops every message (appendAction, fightscreen.go:6052).
 	HasAction bool `json:"hasAction"`
@@ -408,6 +411,11 @@ type PowerBar struct {
 	ValueRounding   int  `json:"valueRounding"`
 	LevelBars       bool `json:"levelBars"`
 	ScaleFill       bool `json:"scaleFill"`
+	// LevelSnd are the sounds of the power levels 1 to 9 and LevelMaxSnd that
+	// of the full bar (levelN.snd, levelmax.snd), the player's own key before
+	// the shared one; -1, -1 for none.
+	LevelSnd    [9]SoundRef `json:"levelSnd"`
+	LevelMaxSnd SoundRef    `json:"levelMaxSnd"`
 }
 
 // CounterText is the counter text shown at power (of max): the counter
@@ -503,6 +511,17 @@ type NameTeammate struct {
 	Name    Text    `json:"name"`
 	Bg      Element `json:"bg"`
 	KoHide  bool    `json:"koHide"`
+}
+
+// WinCount is a [WinCount] player (fightscreen.go:4649): the text, %s being the
+// wins of the side, its background and top, and the game modes it is shown in.
+type WinCount struct {
+	Pos  [2]int  `json:"pos"`
+	Text Text    `json:"text"`
+	Bg   Element `json:"bg"`
+	Top  Element `json:"top"`
+	// Enabled are the game modes (`p1.enabled.versus = 1`) it shows in.
+	Enabled map[string]bool `json:"enabled"`
 }
 
 // WinIcon is a [WinIcon] player.

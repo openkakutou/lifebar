@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-24
+
+### Added
+- `Options.MotifLocalcoord`, `ParseWith` and `view.OpenWith` (WASM `openViewWith(defPath, files, optionsJSON)`): a fight screen with no `[Info] localcoord` takes the localcoord of the screenpack it runs under, which the host says, 320 x 240 when it does not (Ikemen GO, `fightscreen.go:4879-4892`). `Parse` and `view.Open` are unchanged. A `Localcoord` written before any section is still not read, as in Ikemen GO.
+- The final round: `State.Draws`, `State.MaxDraws` (`NoDrawLimit`, what a JSON state with none says) and `State.PersistRounds` (JSON `draws`, `maxDraws`, `persistRounds`); with the wins they decide `roundIsFinal` (`system.go:1997`) and `round.final`, its layers and its top are drawn over the default call as the single round's are. A single round is not one when the game persists its rounds.
+
+- `[WinCount]` (`Lifebar.WinCount`, `State.Mode`, `State.WinCounts`; JSON `mode`, `winCounts`): the wins in a row of each side, drawn in the game modes its `enabled.` keys list (a versus match), as Ikemen GO draws it (`fightscreen.go:4649-4709`, 5937-5941). The other four mode sections stay unmodelled (backlog 020).
+- `PowerBar.LevelSnd` (levels 1 to 9) and `LevelMaxSnd`: the power bar's `levelN.snd` and `levelmax.snd`, the player's own key before the shared one, as Ikemen GO reads them (`fightscreen.go:1006-1016`); 17 of the 19 real lifebars of the corpus write them.
+- `corpus_test.go`: reads every lifebar of `~/workspace/ikemen-quick-versus/lifebars` (`LIFEBAR_CORPUS_DIR` for another folder; skipped when absent): it parses, a save with no edit gives its bytes, a value changed, a key added and a key removed each change their own line only, and it opens and draws a frame (decision 011).
+
 ## [0.19.0] - 2026-12-24
 
 ### Added

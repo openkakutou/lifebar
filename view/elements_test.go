@@ -244,3 +244,99 @@ func TestAddCalls_TheTextAndTheTopOfTheCallOverTheDefaultReplaceThem(t *testing.
 		}
 	}
 }
+
+// A round after the first, both sides on their decisive round and both at their
+// limit of draw games, is the final round: its call is drawn over the default one
+// (fightscreen.go:3675, 4066-4083; system.go:1997). Any of the three failing, or
+// the game keeping its rounds (PersistRounds), is a round like any other.
+func TestAddCalls_ARoundBothSidesDecideAtTheirDrawLimitShowsTheFinalCall(t *testing.T) {
+	v := fullView(t)
+	v.lb.Round.RoundFinal = lifebar.Announcement{Element: solidAt(9, [2]float32{}), Top: solidAt(6, [2]float32{})}
+	one := []Win{{}}
+	final := State{Round: 2, WinsNeeded: [2]int{2, 2}, Wins: [2][]Win{one, one}, Draws: 1, MaxDraws: [2]int{1, 1}}
+	for _, c := range []struct {
+		name   string
+		change func(*State)
+		want   []int
+	}{
+		{"final", func(*State) {}, []int{12, 9, 6}},
+		{"the limit is more than the draws so far", func(s *State) { s.MaxDraws = [2]int{2, 1} }, []int{12}},
+		{"no limit", func(s *State) { s.MaxDraws = [2]int{-1, -1} }, []int{12}},
+		{"a limit of 0 is reached by no draw", func(s *State) { s.Draws, s.MaxDraws = 0, [2]int{0, 0} }, []int{12, 9, 6}},
+		{"one side not decisive", func(s *State) { s.Wins[1] = nil }, []int{12}},
+		{"the first round", func(s *State) { s.Round = 1 }, []int{12}},
+		{"rounds that persist", func(s *State) { s.PersistRounds = true }, []int{12}},
+	} {
+		st := final
+		st.Wins = [2][]Win{one, one}
+		c.change(&st)
+		st.Calls[0] = Shown{Call: CallRound}
+		*v.out = List{}
+		v.addCalls(&st)
+		var groups []int
+		for _, op := range ofKind(v.out.Ops, OpSprite) {
+			groups = append(groups, op.Group)
+		}
+		if !slices.Equal(groups, c.want) {
+			t.Errorf("%s: sprites drawn %v, want %v", c.name, groups, c.want)
+		}
+	}
+}
+
+func TestDecodeState_ReadsTheDrawLimitsAndTakesNoLimitWhenAbsent(t *testing.T) {
+	var s State
+	if err := DecodeState([]byte(`{"draws":2,"maxDraws":[1,3],"persistRounds":true}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.Draws != 2 || s.MaxDraws != [2]int{1, 3} || !s.PersistRounds {
+		t.Errorf("state = %+v", s)
+	}
+	var none State
+	if err := DecodeState([]byte(`{"round":2}`), &none); err != nil {
+		t.Fatal(err)
+	}
+	if none.MaxDraws != [2]int{-1, -1} {
+		t.Errorf("MaxDraws = %v with none given, want -1, -1 (no limit)", none.MaxDraws)
+	}
+}
+
+// A win count is drawn for a side in the game modes its [WinCount] lists, with
+// the side's wins in place of %s (fightscreen.go:4699, 5937-5941).
+func TestAddWinCounts_DrawTheWinsOfASideInTheModesItShowsIn(t *testing.T) {
+	v := fullView(t)
+	written := func(text string) lifebar.Text {
+		wc := v.lb.Time.Counter
+		wc.Font.No = 99 // a font that is not loaded: the built-in text, which the list keeps
+		wc.Text = text
+		return wc
+	}
+	v.lb.WinCount[0] = lifebar.WinCount{Pos: [2]int{10, 8}, Text: written("WINS %s"), Enabled: map[string]bool{"versus": true}}
+	v.lb.WinCount[1] = lifebar.WinCount{Pos: [2]int{200, 8}, Text: written("%s WINS"), Enabled: map[string]bool{"versus": true, "watch": true}}
+	for _, c := range []struct {
+		name string
+		mode string
+		want []string
+	}{
+		{"versus", "versus", []string{"WINS 3", "5 WINS"}},
+		{"watch", "watch", []string{"5 WINS"}},
+		{"no mode", "", nil},
+		{"arcade", "arcade", nil},
+	} {
+		*v.out = List{}
+		st := State{Round: 1, Mode: c.mode, WinCounts: [2]int{3, 5}}
+		v.addWinCounts(&st, 0)
+		if !slices.Equal(v.out.Texts, c.want) {
+			t.Errorf("%s: texts %q, want %q", c.name, v.out.Texts, c.want)
+		}
+	}
+}
+
+func TestDecodeState_ReadsTheGameModeAndTheWinCounts(t *testing.T) {
+	var s State
+	if err := DecodeState([]byte(`{"mode":"versus","winCounts":[4,2]}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.Mode != "versus" || s.WinCounts != [2]int{4, 2} {
+		t.Errorf("state = %+v", s)
+	}
+}

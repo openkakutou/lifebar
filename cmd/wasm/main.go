@@ -28,6 +28,8 @@
 //	openView(defPath, files)          open a lifebar to compose: files is an object of Uint8Array by path, the .def and the files it names (sheet, fonts); returns { view, info }
 //	composeView(view, stateJSON, tick)  the draw list of a view.State at a tick, as the compact JSON of view.List.AppendJSON
 //	viewGlyph(view, font, bank, codepoint)  the RGBA pixels of a glyph of a font of the lifebar, like one resolveSprites entry
+//	viewFonts(view)                   the fonts the view draws: number, size, spacing, offset, banks, glyphs
+//	viewSample(view, font, bank, text)  where each glyph of text goes in that font, and the size of the whole
 //	closeView(view)                   forget an opened view
 //
 // openView, composeView, viewGlyph and closeView are not stateless: a view holds
@@ -82,6 +84,8 @@ func main() {
 		"openView":    export("openView", 2, []string{"view", "info"}, openView),
 		"composeView": export("composeView", 3, []string{"list"}, composeView),
 		"viewGlyph":   js.FuncOf(viewGlyph),
+		"viewFonts":   export("viewFonts", 1, []string{"fonts"}, viewFonts),
+		"viewSample":  export("viewSample", 4, []string{"glyphs", "width", "height"}, viewSample),
 		"closeView":   export("closeView", 1, []string{"closed"}, closeView),
 	}))
 
@@ -534,6 +538,38 @@ func viewGlyph(this js.Value, args []js.Value) (result any) {
 		return spriteResult(nil, 0, 0, fmt.Errorf("%s.viewGlyph: font %d has no glyph %q in bank %d", globalName, font, codepoint, bank))
 	}
 	return spriteResult(pixels, width, height, nil)
+}
+
+// viewFonts lists the fonts the view draws (view.FontInfo).
+func viewFonts(args []js.Value) (map[string]any, error) {
+	opened, err := viewOf(args[0])
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(opened.view.Fonts())
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"fonts": string(data)}, nil
+}
+
+// viewSample lays text out in a font of the view as the lifebar prints it:
+// the glyphs as [codepoint, x, y] (JSON), and the width and height of the whole.
+func viewSample(args []js.Value) (map[string]any, error) {
+	opened, err := viewOf(args[0])
+	if err != nil {
+		return nil, err
+	}
+	font, bank := args[1].Int(), args[2].Int()
+	glyphs, width, height, ok := opened.view.FontSample(font, bank, args[3].String())
+	if !ok {
+		return nil, fmt.Errorf("font %d is not drawn by this view", font)
+	}
+	data, err := json.Marshal(glyphs)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"glyphs": string(data), "width": width, "height": height}, nil
 }
 
 func closeView(args []js.Value) (map[string]any, error) {

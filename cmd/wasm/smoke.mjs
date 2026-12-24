@@ -269,6 +269,12 @@ assert(glyph.error === null && glyph.width === 9 && glyph.height === 13 && glyph
 assert(typeof lifebarApi.viewGlyph(opened.view, 1, 0, 0x4e2d).error === "string", "viewGlyph: a glyph the font lacks is an error");
 assert(typeof lifebarApi.viewGlyph(9999, 1, 0, 49).error === "string", "viewGlyph: an unknown view is an error");
 
+const fontList = lifebarApi.viewFonts(opened.view);
+assert(fontList.error === null && JSON.parse(fontList.fonts).some((f) => f.number === 1 && f.banks >= 1 && f.glyphs > 0), `viewFonts: font 1 is listed with its banks (got: ${fontList.error} ${fontList.fonts})`);
+const sample = lifebarApi.viewSample(opened.view, 1, 0, "10");
+assert(sample.error === null && JSON.parse(sample.glyphs).length === 2 && sample.width > 9 && sample.height >= 13, `viewSample: the two glyphs of "10" are placed (got: ${sample.error} ${sample.glyphs} ${sample.width}x${sample.height})`);
+assert(typeof lifebarApi.viewSample(opened.view, 99, 0, "1").error === "string", "viewSample: a font that is not drawn is an error");
+
 const withTeam = lifebarApi.composeView(opened.view, JSON.stringify({ seconds: 10, sides: [{ team: { mode: "simul", size: 2 } }] }), 1);
 assert(withTeam.error === null, `composeView: a team given by the name of its mode reports no error (got: ${withTeam.error})`);
 assertError(lifebarApi.composeView(opened.view, JSON.stringify({ sides: [{ team: { mode: "ratio" } }] }), 2), "list", "composeView: an unknown team mode");

@@ -13,6 +13,7 @@ import (
 	"image/color"
 	"io/fs"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -800,4 +801,71 @@ func (v *View) beginOwner(section Section, side int) {
 		}
 	}
 	l.Owners = append(l.Owners, owner)
+}
+
+// FontInfo describes a font of the lifebar that has glyphs to draw.
+type FontInfo struct {
+	// Number is N of the fontN entry.
+	Number int `json:"number"`
+	// Size, Spacing and Offset are the font's own, in glyph pixels.
+	Size    [2]int `json:"size"`
+	Spacing [2]int `json:"spacing"`
+	Offset  [2]int `json:"offset"`
+	// Banks is how many banks the font holds (palettes, or sprite groups).
+	Banks int `json:"banks"`
+	// SpriteBanks is true when a bank is a sprite group rather than a palette.
+	SpriteBanks bool `json:"spriteBanks"`
+	// Glyphs is how many characters bank 0 draws.
+	Glyphs int `json:"glyphs"`
+}
+
+// Fonts lists the fonts the view can draw, in order of number. A font that
+// failed to load, or a TrueType font, is not in it (see decision 006).
+func (v *View) Fonts() []FontInfo {
+	out := make([]FontInfo, 0, len(v.fonts))
+	for number, f := range v.fonts {
+		if f == nil {
+			continue
+		}
+		out = append(out, FontInfo{
+			Number: number, Size: f.size, Spacing: f.spacing, Offset: f.offset,
+			Banks: len(f.banks), SpriteBanks: f.spriteBanks, Glyphs: len(f.banks[0]),
+		})
+	}
+	slices.SortFunc(out, func(a, b FontInfo) int { return a.Number - b.Number })
+	return out
+}
+
+// SampleGlyph is one glyph of a FontSample: the character and the top-left corner
+// of its pixels, in glyph pixels from the sample's top-left corner.
+type SampleGlyph struct {
+	R rune    `json:"r"`
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// FontSample lays text out in bank of font font as the lifebar prints it (one
+// line, left aligned, scale 1) and answers where each glyph goes and the size
+// of the whole. A character the font lacks is a space. ok is false for a font
+// that is not drawn.
+func (v *View) FontSample(font, bank int, text string) (glyphs []SampleGlyph, width, height int, ok bool) {
+	f := v.fonts[font]
+	if f == nil {
+		return nil, 0, 0, false
+	}
+	placed := f.layout(text, bank, 1, 0, 0, 1, 1, nil)
+	if len(placed) == 0 {
+		return []SampleGlyph{}, 0, 0, true
+	}
+	minX, minY := placed[0].x, placed[0].y
+	maxX, maxY := minX, minY
+	for _, p := range placed {
+		minX, minY = min(minX, p.x), min(minY, p.y)
+		maxX, maxY = max(maxX, p.x+float64(p.glyph.w)), max(maxY, p.y+float64(p.glyph.h))
+	}
+	glyphs = make([]SampleGlyph, len(placed))
+	for i, p := range placed {
+		glyphs[i] = SampleGlyph{R: p.r, X: p.x - minX, Y: p.y - minY}
+	}
+	return glyphs, int(math.Ceil(maxX - minX)), int(math.Ceil(maxY - minY)), true
 }

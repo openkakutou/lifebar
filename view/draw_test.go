@@ -127,7 +127,7 @@ func TestDraw_EachCallKindShowsItsOwnAnnouncement(t *testing.T) {
 
 // A sample shows full life bars: a lifebar that changes its front fill under
 // half life shows the full one.
-func TestSample_ShowsTheFrontFillOfAFullLife(t *testing.T) {
+func TestFontSample_ShowsTheFrontFillOfAFullLife(t *testing.T) {
 	v := newFixtureView(t)
 	v.lb.Life[0].FrontVariants = []lifebar.Variant{{From: 50, Element: solidAt(4, [2]float32{2, 2})}}
 	var l List
@@ -269,5 +269,53 @@ func TestDraw_FreezesTheTrailingFillWhileTheHostSaysTheFighterIsHit(t *testing.T
 func TestDraw_DoesNotFreezeTheTrailingFillOfAFighterTheHostSaysIsNotHit(t *testing.T) {
 	if got := midAt(t, HitNot, 2); got >= 1 {
 		t.Errorf("trailing fill 1 tick after a drop the host does not call a hit = %v, want it melting", got)
+	}
+}
+
+func TestFonts_DescribesTheFontsItDrawsInOrderOfNumber(t *testing.T) {
+	v := fullView(t)
+	fonts := v.Fonts()
+	if len(fonts) == 0 || fonts[0].Number != 1 {
+		t.Fatalf("Fonts = %+v, want font 1 first", fonts)
+	}
+	f := fonts[0]
+	if f.Banks < 1 || f.Glyphs < 10 {
+		t.Errorf("font 1 = %+v, want at least a bank and the digits", f)
+	}
+	for i := 1; i < len(fonts); i++ {
+		if fonts[i].Number <= fonts[i-1].Number {
+			t.Errorf("fonts not in order of number: %+v", fonts)
+		}
+	}
+}
+
+func TestFontSample_PlacesTheGlyphsOfATextLeftToRightAsTheFontLaysThemOut(t *testing.T) {
+	v := fullView(t)
+	glyphs, w, h, ok := v.FontSample(1, 0, "10")
+	if !ok || len(glyphs) != 2 {
+		t.Fatalf("Sample = %v, %v, ok %v; want two glyphs", glyphs, w, ok)
+	}
+	if glyphs[0].R != '1' || glyphs[1].R != '0' {
+		t.Errorf("glyphs = %+v, want 1 then 0", glyphs)
+	}
+	if glyphs[0].X != 0 || glyphs[0].Y < 0 || glyphs[1].X <= glyphs[0].X {
+		t.Errorf("positions = %+v, want the first at the left edge and the second to its right", glyphs)
+	}
+	if w <= 9 || h < 13 {
+		t.Errorf("size = %dx%d, want at least the two glyphs' width and a glyph's height", w, h)
+	}
+}
+
+func TestFontSample_ReportsAFontThatIsNotDrawnAndKeepsAnUnknownCharacterAsASpace(t *testing.T) {
+	v := fullView(t)
+	if _, _, _, ok := v.FontSample(99, 0, "1"); ok {
+		t.Error("a font that is not loaded gave a sample")
+	}
+	glyphs, _, _, ok := v.FontSample(1, 0, "1?1")
+	if !ok || len(glyphs) != 2 {
+		t.Fatalf("glyphs = %+v, want the two 1s, the unknown character a gap", glyphs)
+	}
+	if glyphs[1].X-glyphs[0].X <= 9+9 {
+		t.Errorf("gap = %v, want more than two glyph widths, a space between", glyphs[1].X-glyphs[0].X)
 	}
 }

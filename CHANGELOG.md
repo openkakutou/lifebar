@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-24
+
+### Added
+- `View.Fonts` and `View.FontSample`, and the WASM calls `viewFonts(view)` and `viewSample(view, font, bank, text)`: the fonts a view draws (number, size, spacing, offset, banks, glyphs) and where each glyph of any text goes in any of them, laid out as the lifebar prints a text (one line, left aligned, an unknown character a space), so a host can draw a font's sample with `viewGlyph` without laying text out itself.
+
 ## [0.17.0] - 2026-12-24
 
 ### Added

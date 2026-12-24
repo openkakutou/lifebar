@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-24
+
+### Added
+
+- `[Round]` `fadein.*` and `fadeout.*` (time, col, anim) are read with Ikemen GO's defaults (30 ticks, black, no action; `readLbFade`, `Fade.init`) and exported as `Round.FadeIn` and `Round.FadeOut`. The view draws them over everything (a new `OpFill` op: box, colour, alpha, written `[11,x,y,w,h,r,g,b,alpha]`, or the action when the lifebar has it) from two new state fields, `roundTicks` and `fadeOutTicks` (-1 when absent: no fade), so the game and the previews draw the same dark start of a round. The fade out's action is drawn but its `overlayDelay` and sound are not.
+
 ## [0.22.0] - 2026-12-24
 
 ### Added

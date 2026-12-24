@@ -3,6 +3,7 @@ package view
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/lifebar"
@@ -103,5 +104,22 @@ func TestAppendJSON_WritesTheEffectThatChangesNothingForAnUnknownTint(t *testing
 
 	if want := `{"ops":[[6,0,0,0,0,0,0,1,1,1]],"texts":[]}`; got != want {
 		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+func TestWire_WritesAFillAsItsBoxColourAndAlpha(t *testing.T) {
+	l := &List{Ops: []Op{{Kind: OpFill, W: 320, H: 240, Color: [3]int{1, 2, 3}, Alpha: 128}}}
+	if got, want := string(l.AppendJSON(nil)), `[11,0,0,320,240,1,2,3,128]`; !strings.Contains(got, want) {
+		t.Errorf("wire = %s, want it to hold %s", got, want)
+	}
+}
+
+func TestDecodeState_RoundClocksDoNotRunUnlessTheStateSaysSo(t *testing.T) {
+	var s State
+	if err := DecodeState([]byte(`{}`), &s); err != nil || s.RoundTicks != NoClock || s.FadeOutTicks != NoClock {
+		t.Errorf("empty state: %v, %d, %d", err, s.RoundTicks, s.FadeOutTicks)
+	}
+	if err := DecodeState([]byte(`{"roundTicks":4,"fadeOutTicks":0}`), &s); err != nil || s.RoundTicks != 4 || s.FadeOutTicks != 0 {
+		t.Errorf("clocks: %v, %d, %d", err, s.RoundTicks, s.FadeOutTicks)
 	}
 }

@@ -1087,6 +1087,7 @@ func (r reader) round(k iniKeys) Round {
 		StartWaitTime: 30, CtrlTime: 30, SlowTime: 60, SlowSpeed: 0.25,
 		OverHitTime: 10, OverWaitTime: 45, OverWinTime: 45, OverForceWinTime: 900,
 		OverTime: 210, ShutterTime: 15, ClutchThreshold: 10, CallFightTime: 60,
+		FadeIn: Fade{Time: 30, Anim: -1}, FadeOut: Fade{Time: 30, Anim: -1},
 	}
 	k.ints("pos", &ro.Pos[0], &ro.Pos[1])
 	k.ints("start.waittime", &ro.StartWaitTime)
@@ -1149,5 +1150,17 @@ func (r reader) round(k iniKeys) Round {
 	k.ints("shutter.time", &ro.ShutterTime)
 	k.ints("clutch.threshold", &ro.ClutchThreshold)
 	k.ints("callfight.time", &ro.CallFightTime)
+	r.fade(k, "fadein.", &ro.FadeIn)
+	r.fade(k, "fadeout.", &ro.FadeOut)
 	return ro
+}
+
+// fade reads a fade of [Round] (readLbFade, fightscreen.go:3319): its time,
+// colour, and the action that replaces the colour when the lifebar has it.
+func (r reader) fade(k iniKeys, prefix string, f *Fade) {
+	k.ints(prefix+"time", &f.Time)
+	k.ints(prefix+"col", &f.Col[0], &f.Col[1], &f.Col[2])
+	f.Anim = -1
+	k.ints(prefix+"anim", &f.Anim)
+	_, f.HasAnim = r.animations[f.Anim]
 }

@@ -716,4 +716,19 @@ type Round struct {
 	ShutterTime      int     `json:"shutterTime"`     // 15 by default
 	ClutchThreshold  int     `json:"clutchThreshold"` // 10 by default
 	CallFightTime    int     `json:"callFightTime"`   // 60 by default
+	// FadeIn is the screen's fade from a colour at the start of a round and
+	// FadeOut its fade to a colour at the end (fadein.* and fadeout.*,
+	// readLbFade, fightscreen.go:3319).
+	FadeIn  Fade `json:"fadeIn"`
+	FadeOut Fade `json:"fadeOut"`
+}
+
+// Fade is a screen fade of [Round]: over Time ticks (30 by default, newFade) a
+// colour Col covers the screen or leaves it. An action Anim that exists
+// replaces the colour and sets the fade's length (Fade.init, rect.go:78).
+type Fade struct {
+	Time    int    `json:"time"`
+	Col     [3]int `json:"col"`
+	HasAnim bool   `json:"hasAnim"`
+	Anim    int    `json:"anim"`
 }

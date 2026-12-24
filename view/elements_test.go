@@ -452,3 +452,75 @@ func TestCallTimes_ACallWithNothingToWaitForIsNotDrawnAndAHeldOneNeverEndsWhereT
 		t.Errorf("win on a held frame: length %d, want -1 (the win call does not end on a held frame)", length)
 	}
 }
+
+// The round's fade covers the screen with its colour, dark at the first tick of
+// a round and lighter each tick until its time is over (Fade.draw, rect.go:134:
+// alpha 255 less 255 times (elapsed - 1) over the time), over everything else.
+func TestFade_CoversTheScreenFromTheFirstTickOfTheRound(t *testing.T) {
+	v := fullView(t)
+	v.lb.Round.FadeIn = lifebar.Fade{Time: 30, Col: [3]int{1, 2, 3}, Anim: -1}
+	for _, c := range []struct {
+		name  string
+		ticks int
+		alpha int
+		drawn bool
+	}{
+		{"the first tick is fully covered", 0, 255, true},
+		{"after 15 ticks half", 16, 127, true},
+		{"the last tick of the time", 30, 8, true},
+		{"after its time nothing", 31, 0, false},
+		{"no round clock nothing", -1, 0, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var l List
+			v.Draw(&l, &State{Round: 1, RoundTicks: c.ticks, FadeOutTicks: -1, WinsNeeded: [2]int{2, 2}, MaxDraws: [2]int{-1, -1}}, 0)
+			var fills []Op
+			for _, op := range l.Ops {
+				if op.Kind == OpFill {
+					fills = append(fills, op)
+				}
+			}
+			if !c.drawn {
+				if len(fills) != 0 {
+					t.Fatalf("fills = %+v, want none", fills)
+				}
+				return
+			}
+			want := Op{Kind: OpFill, W: 320, H: 240, Color: [3]int{1, 2, 3}, Alpha: c.alpha}
+			if len(fills) != 1 || fills[0] != want {
+				t.Fatalf("fills = %+v, want [%+v]", fills, want)
+			}
+			if last := l.Ops[len(l.Ops)-1]; last.Kind != OpFill {
+				t.Errorf("the fade is under %+v, it must be over everything", last)
+			}
+		})
+	}
+}
+
+// The fade out starts clear and ends covered (alpha 255 times elapsed over the
+// time), and an action that exists is drawn instead of the colour for its length.
+func TestFade_OutGrowsAndAnActionReplacesTheColour(t *testing.T) {
+	v := fullView(t)
+	v.lb.Round.FadeOut = lifebar.Fade{Time: 10, Col: [3]int{9, 9, 9}, Anim: -1}
+	var l List
+	v.Draw(&l, &State{Round: 1, RoundTicks: -1, FadeOutTicks: 5, WinsNeeded: [2]int{2, 2}, MaxDraws: [2]int{-1, -1}}, 0)
+	want := Op{Kind: OpFill, W: 320, H: 240, Color: [3]int{9, 9, 9}, Alpha: 127}
+	if last := l.Ops[len(l.Ops)-1]; last != want {
+		t.Errorf("last op = %+v, want %+v", last, want)
+	}
+
+	v.lb.Animations[40] = air.Animation{Number: 40, Frames: []air.Frame{{Time: 4}}}
+	v.lb.Round.FadeIn = lifebar.Fade{Time: 30, Col: [3]int{1, 2, 3}, HasAnim: true, Anim: 40}
+	for _, c := range []struct {
+		ticks int
+		fills int
+	}{{0, 0}, {3, 0}, {4, 0}} {
+		l = List{}
+		v.Draw(&l, &State{Round: 1, RoundTicks: c.ticks, FadeOutTicks: -1, WinsNeeded: [2]int{2, 2}, MaxDraws: [2]int{-1, -1}}, 0)
+		for _, op := range l.Ops {
+			if op.Kind == OpFill {
+				t.Errorf("tick %d: a fill is drawn where the action replaces the colour: %+v", c.ticks, op)
+			}
+		}
+	}
+}

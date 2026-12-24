@@ -67,6 +67,9 @@ const (
 	// precedes it, which is why it has a code of its own: a painter that applies
 	// no blend skips it instead of covering the bar with it.
 	OpShift
+	// OpFill covers X, Y, W, H with Color at opacity Alpha (0 to 255): the
+	// round's fade in and fade out.
+	OpFill
 )
 
 // Op is one thing to draw, in pixels of the 320x240 view; FlipX mirrors a
@@ -89,6 +92,9 @@ type Op struct {
 	Effect int
 	// Blend is an OpBlend's blend.
 	Blend lifebar.Blend
+	// Color and Alpha are an OpFill's colour and opacity.
+	Color [3]int
+	Alpha int
 }
 
 // List is a frame's ops in paint order, later on top. Drawing into a List
@@ -338,6 +344,7 @@ func (v *View) Draw(l *List, s *State, tick int) {
 	v.addCombos(s, tick)
 	v.addMessages(s, tick)
 	v.addCalls(s)
+	v.addFades(s)
 	v.out.endLayers()
 }
 

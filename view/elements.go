@@ -664,3 +664,49 @@ func (v *View) endTick(a *lifebar.Announcement, inf, actionFirst bool) int {
 	}
 	return max(total+late, 1)
 }
+
+// addFades adds [Round]'s fade in or fade out over everything drawn, the fade
+// out first when both run (FightScreenRound.drawFade, fightscreen.go:4292). An
+// action that exists replaces the colour and sets the fade's length
+// (Fade.init, rect.go:78); a negative time is none.
+func (v *View) addFades(st *State) {
+	r := &v.lb.Round
+	if st.FadeOutTicks >= 0 && v.addFade(&r.FadeOut, st.FadeOutTicks, false) {
+		return
+	}
+	if st.RoundTicks >= 0 {
+		v.addFade(&r.FadeIn, st.RoundTicks, true)
+	}
+}
+
+// addFade adds the fade at elapsed ticks and reports whether it is running.
+func (v *View) addFade(f *lifebar.Fade, elapsed int, fadeIn bool) bool {
+	if f.HasAnim {
+		length := 0
+		for _, frame := range v.lb.Animations[f.Anim].Frames {
+			if frame.Time > 0 {
+				length += frame.Time
+			}
+		}
+		if length > 0 {
+			if elapsed >= length {
+				return false
+			}
+			v.beginLayer(LastLayer)
+			v.beginOwner(SectionRound, SharedSide)
+			v.addElement(v.screen(), &lifebar.Element{HasAnim: true, Anim: f.Anim}, [2]int{}, LastLayer, elapsed)
+			return true
+		}
+	}
+	if f.Time <= 0 || elapsed > f.Time {
+		return false
+	}
+	alpha := 255 * elapsed / f.Time
+	if fadeIn {
+		alpha = int(math.Floor(255 - 255*float64(elapsed-1)/float64(f.Time)))
+	}
+	v.beginLayer(LastLayer)
+	v.beginOwner(SectionRound, SharedSide)
+	v.out.Ops = append(v.out.Ops, Op{Kind: OpFill, W: 320, H: 240, Color: f.Col, Alpha: min(max(alpha, 0), 255)})
+	return true
+}

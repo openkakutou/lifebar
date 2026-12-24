@@ -19,6 +19,9 @@ const (
 // NoDrawLimit is the limit of draw games of a side that has none.
 const NoDrawLimit = -1
 
+// NoClock is a round clock that does not run: no fade is drawn from it.
+const NoClock = -1
+
 // NoTimeLimit is the seconds left of a round without a time limit.
 const NoTimeLimit = -1
 
@@ -307,6 +310,12 @@ type State struct {
 	MaxDraws      [2]int     `json:"maxDraws"`
 	PersistRounds bool       `json:"persistRounds"`
 	Combos        [2]Combo   `json:"combos"`
+	// RoundTicks are the ticks since the round started and FadeOutTicks those
+	// since its fade out did (NoClock when it is not running: what a JSON state
+	// with no "roundTicks" says). [Round]'s fade in and fade out are drawn from
+	// them, over all the rest.
+	RoundTicks   int `json:"roundTicks"`
+	FadeOutTicks int `json:"fadeOutTicks"`
 	// Calls are the calls on screen: round, fight, KO, then win, CallNone in the
 	// slots of those not showing. Winner is the winning side of the win call,
 	// WinnerNames the names of its team in slot order (the %s of the call's text).

@@ -81,13 +81,13 @@ func TestDecodeState_SkipsWhatItDoesNotKnow(t *testing.T) {
 }
 
 // A state decoded into a used State replaces it: what the JSON leaves out is
-// zero (no limit of draw games, not 0), not what the State held.
+// zero (no limit of draw games and no round clock, not 0), not what the State held.
 func TestDecodeState_StartsFromAnEmptyState(t *testing.T) {
 	st := fullState()
 	if err := DecodeState([]byte(`{"seconds": 1}`), &st); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(st, State{Seconds: 1, MaxDraws: [2]int{NoDrawLimit, NoDrawLimit}}) {
+	if !reflect.DeepEqual(st, State{Seconds: 1, MaxDraws: [2]int{NoDrawLimit, NoDrawLimit}, RoundTicks: NoClock, FadeOutTicks: NoClock}) {
 		t.Errorf("state = %+v, want only the seconds", st)
 	}
 }

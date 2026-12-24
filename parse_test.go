@@ -1722,3 +1722,20 @@ func TestParse_ReadsTheTimerMatchScoreAndAILevelSections(t *testing.T) {
 		t.Errorf("defaults: %+v, warnings %v", plain.Score[0], warnings)
 	}
 }
+
+// [Round] fadein.* and fadeout.* are read as readLbFade does (fightscreen.go:3319):
+// 30 ticks, black and no action when the lifebar says nothing, and an action only
+// when the lifebar has it.
+func TestParse_RoundFadesDefaultToThirtyTicksOfBlackAndReadTheirKeys(t *testing.T) {
+	lb, _ := Parse("[Round]\nfadein.time = 12\nfadein.col = 10, 20, 30\nfadeout.anim = 7\nfadeout.time = 0\n\n[Begin Action 7]\n0,0, 0,0, 3\n")
+	if got, want := lb.Round.FadeIn, (Fade{Time: 12, Col: [3]int{10, 20, 30}, Anim: -1}); got != want {
+		t.Errorf("fade in = %+v, want %+v", got, want)
+	}
+	if got, want := lb.Round.FadeOut, (Fade{Time: 0, HasAnim: true, Anim: 7}); got != want {
+		t.Errorf("fade out = %+v, want %+v", got, want)
+	}
+	plain, _ := Parse("[Round]\npos = 1, 2\n")
+	if got, want := plain.Round.FadeIn, (Fade{Time: 30, Anim: -1}); got != want {
+		t.Errorf("default fade in = %+v, want %+v", got, want)
+	}
+}

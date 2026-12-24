@@ -130,6 +130,12 @@ func appendOp(b []byte, l *List, op *Op) []byte {
 		b = appendBox(b, op)
 	case OpTint:
 		b = appendTint(b, l.tint(op.Effect))
+	case OpFill:
+		b = appendBox(b, op)
+		b = appendCount(b, op.Color[0])
+		b = appendCount(b, op.Color[1])
+		b = appendCount(b, op.Color[2])
+		b = appendCount(b, op.Alpha)
 	case OpBlend:
 		b = appendCount(b, int(op.Blend.Trans))
 		b = appendCount(b, int(op.Blend.Src))

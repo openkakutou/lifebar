@@ -275,6 +275,9 @@ assert(typeof lifebarApi.openViewWith("fight.def", {}, "{}").error === "string",
 const versionOpened = lifebarApi.openView("fight.def", { "fight.def": new TextEncoder().encode("[Info]\nmugenversion = 1.0\n[Lifebar]\n") });
 const versionInfo = JSON.parse(versionOpened.info);
 assert(versionInfo.mugenVersion === "1.0" && versionInfo.ikemenVersion === "" && versionInfo.finishCallDelay === 10, `openView: the versions and the delay of the finish calls (got: ${versionOpened.info})`);
+const times = lifebarApi.viewCallTimes(opened.view, 2, "{}");
+assert(times.error === null && Number.isInteger(times.start) && Number.isInteger(times.length), `viewCallTimes: the fight call has a start and a length (got: ${times.error} ${times.start} ${times.length})`);
+assert(typeof lifebarApi.viewCallTimes(9999, 2, "{}").error === "string", "viewCallTimes: an unknown view is an error");
 const fontList = lifebarApi.viewFonts(opened.view);
 assert(fontList.error === null && JSON.parse(fontList.fonts).some((f) => f.number === 1 && f.banks >= 1 && f.glyphs > 0), `viewFonts: font 1 is listed with its banks (got: ${fontList.error} ${fontList.fonts})`);
 const sample = lifebarApi.viewSample(opened.view, 1, 0, "10");

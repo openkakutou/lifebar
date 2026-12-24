@@ -1,6 +1,7 @@
 package view
 
 import (
+	"github.com/openkakutou/character/air"
 	"slices"
 	"testing"
 
@@ -392,5 +393,62 @@ func TestDecodeState_ReadsTheModeValues(t *testing.T) {
 	}
 	if s.ElapsedTicks != 99 || s.MatchNo != 4 || s.Scores != [2]float32{1.5, 2} || s.AILevels != [2]float32{3, 0.5} {
 		t.Errorf("state = %+v", s)
+	}
+}
+
+// When a call shows and ends, by Ikemen GO's rules (common.go:1718 End, fightscreen.go:
+// 3684-3830, 3814-3840): it waits its time, then is drawn until End says so, a
+// displaytime of 0 or more by that many ticks, a negative one by its action.
+func TestCallTimes_FollowTheWaitAndTheEndOfEachCall(t *testing.T) {
+	v := fullView(t)
+	r := &v.lb.Round
+	number := 100
+	action := func(frames ...int) lifebar.Element {
+		list := make([]air.Frame, len(frames))
+		for i, time := range frames {
+			list[i] = air.Frame{Time: time}
+		}
+		number++
+		v.lb.Animations[number] = air.Animation{Number: number, Frames: list}
+		return lifebar.Element{HasAnim: true, Anim: number}
+	}
+	r.RoundTime, r.FightTime, r.KoTime, r.WinTime = 20, 5, 10, 30
+	r.RoundDefault = lifebar.Announcement{DisplayTime: 40}
+	r.Fight = lifebar.Announcement{DisplayTime: -2, Element: action(6, 4)}
+	r.Ko = lifebar.Announcement{DisplayTime: -2, Element: action(3, 2)}
+	r.Draw = lifebar.Announcement{DisplayTime: 25}
+	st := &State{Round: 1, WinsNeeded: [2]int{2, 2}, MaxDraws: [2]int{-1, -1}}
+
+	for _, c := range []struct {
+		name          string
+		call          Call
+		start, length int
+	}{
+		{"round: its time, then the default's displaytime less one", CallRound, 20, 39},
+		{"fight: an action played once, 6 + 4 ticks, the end checked after it moves", CallFight, 5, 9},
+		{"ko: an action played once, 3 + 2 ticks and one more as the end is checked before it moves (the 10 of a MUGEN lifebar added to its start)", CallKO, 10 + 10, 5},
+		{"draw: its win time and displaytime", CallDraw, 30, 24},
+	} {
+		start, length := v.CallTimes(c.call, st)
+		if start != c.start || length != c.length {
+			t.Errorf("%s: start %d, length %d; want %d, %d", c.name, start, length, c.start, c.length)
+		}
+	}
+}
+
+func TestCallTimes_ACallWithNothingToWaitForIsNotDrawnAndAHeldOneNeverEndsWhereTheGameDoesNotSayItDoes(t *testing.T) {
+	v := fullView(t)
+	r := &v.lb.Round
+	r.Fight = lifebar.Announcement{DisplayTime: -2}
+	v.lb.Animations[8] = air.Animation{Number: 8, Frames: []air.Frame{{Time: 5}, {Time: -1}}}
+	r.Ko = lifebar.Announcement{DisplayTime: -2, Element: lifebar.Element{HasAnim: true, Anim: 8}}
+	r.Win[0] = lifebar.Announcement{DisplayTime: -2, Element: lifebar.Element{HasAnim: true, Anim: 8}}
+	st := &State{Round: 1, Winner: 0, MaxDraws: [2]int{-1, -1}}
+
+	if _, length := v.CallTimes(CallFight, st); length != 0 {
+		t.Errorf("fight with no action: length %d, want 0 (ended at its first tick)", length)
+	}
+	if _, length := v.CallTimes(CallWin, st); length != -1 {
+		t.Errorf("win on a held frame: length %d, want -1 (the win call does not end on a held frame)", length)
 	}
 }

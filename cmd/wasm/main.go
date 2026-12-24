@@ -30,6 +30,7 @@
 //	composeView(view, stateJSON, tick)  the draw list of a view.State at a tick, as the compact JSON of view.List.AppendJSON
 //	viewGlyph(view, font, bank, codepoint)  the RGBA pixels of a glyph of a font of the lifebar, like one resolveSprites entry
 //	viewFonts(view)                   the fonts the view draws: number, size, spacing, offset, banks, glyphs
+//	viewCallTimes(view, call, stateJSON)  when a call (1 round, 2 fight, 3 KO, 4 double KO, 5 time over, 6 win, 7 draw) starts and how long it is drawn, -1 for no end
 //	viewSample(view, font, bank, text)  where each glyph of text goes in that font, and the size of the whole
 //	closeView(view)                   forget an opened view
 //
@@ -82,13 +83,14 @@ func main() {
 		"loadSpriteSheet": export("loadSpriteSheet", 1, []string{"spriteGroups"}, loadSpriteSheet),
 		"resolveSprites":  js.FuncOf(resolveSprites),
 
-		"openView":     export("openView", 2, []string{"view", "info"}, openView),
-		"openViewWith": export("openViewWith", 3, []string{"view", "info"}, openViewWith),
-		"composeView":  export("composeView", 3, []string{"list"}, composeView),
-		"viewGlyph":    js.FuncOf(viewGlyph),
-		"viewFonts":    export("viewFonts", 1, []string{"fonts"}, viewFonts),
-		"viewSample":   export("viewSample", 4, []string{"glyphs", "width", "height"}, viewSample),
-		"closeView":    export("closeView", 1, []string{"closed"}, closeView),
+		"openView":      export("openView", 2, []string{"view", "info"}, openView),
+		"openViewWith":  export("openViewWith", 3, []string{"view", "info"}, openViewWith),
+		"composeView":   export("composeView", 3, []string{"list"}, composeView),
+		"viewGlyph":     js.FuncOf(viewGlyph),
+		"viewFonts":     export("viewFonts", 1, []string{"fonts"}, viewFonts),
+		"viewCallTimes": export("viewCallTimes", 3, []string{"start", "length"}, viewCallTimes),
+		"viewSample":    export("viewSample", 4, []string{"glyphs", "width", "height"}, viewSample),
+		"closeView":     export("closeView", 1, []string{"closed"}, closeView),
 	}))
 
 	// Registered js.Func callbacks do not keep the Go runtime alive.
@@ -593,6 +595,22 @@ func viewSample(args []js.Value) (map[string]any, error) {
 		return nil, err
 	}
 	return map[string]any{"glyphs": string(data), "width": width, "height": height}, nil
+}
+
+// viewCallTimes answers when a call (the library's call number) shows and ends,
+// for the state of stateJSON: the ticks it waits and the ticks it is drawn, -1
+// when it never ends by itself (view.View.CallTimes).
+func viewCallTimes(args []js.Value) (map[string]any, error) {
+	opened, err := viewOf(args[0])
+	if err != nil {
+		return nil, err
+	}
+	var st view.State
+	if err := view.DecodeState([]byte(args[2].String()), &st); err != nil {
+		return nil, fmt.Errorf("stateJSON: %w", err)
+	}
+	start, length := opened.view.CallTimes(view.Call(args[1].Int()), &st)
+	return map[string]any{"start": start, "length": length}, nil
 }
 
 func closeView(args []js.Value) (map[string]any, error) {

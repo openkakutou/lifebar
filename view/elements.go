@@ -566,3 +566,101 @@ func aiLevelText(m *lifebar.ModeText, level float32) string {
 	text := strings.Replace(m.Text.Text, "%s", whole+separator+decimals, 1)
 	return strings.Replace(text, "%p", fmt.Sprintf("%.0f", level/8*100), 1)
 }
+
+// CallTimes says when a call shows and when it ends, in ticks from the start
+// the host gives it (the tick its timer reads 0), by Ikemen GO's rules: the call
+// waits its time (round.time, fight.time, ko.time and the 10 ticks a MUGEN
+// lifebar adds to the KO, double KO and time over calls, win.time), then is
+// drawn until `End` says it is over (common.go:1718). length is the ticks it is
+// drawn, -1 when it never ends by itself (the game ends it). The host gives
+// Elapsed to Draw as the ticks since the start less the wait, and stops
+// drawing at length.
+func (v *View) CallTimes(call Call, st *State) (start, length int) {
+	r := &v.lb.Round
+	var ends int
+	switch call {
+	case CallRound:
+		start = r.RoundTime
+		ends = v.endTick(&r.RoundDefault, true, false)
+		if ref := roundCall(r, st); ref != nil {
+			ends = bothEnd(ends, v.endTick(ref, true, false))
+		}
+	case CallFight:
+		start = r.FightTime
+		ends = v.endTick(&r.Fight, true, true)
+		// The call also waits for its sound's time.
+		if ahead := r.FightSndTime - r.FightTime + 1; ends > 0 && ends < ahead {
+			ends = ahead
+		}
+	case CallKO:
+		start = r.KoTime + v.lb.FinishCallDelay()
+		ends = v.endTick(&r.Ko, false, false)
+	case CallDKO:
+		start = r.DkoTime + v.lb.FinishCallDelay()
+		ends = v.endTick(&r.Dko, false, false)
+	case CallTO:
+		start = r.ToTime + v.lb.FinishCallDelay()
+		ends = v.endTick(&r.To, false, false)
+	case CallWin:
+		start = r.WinTime
+		ends = v.endTick(&r.Win[min(max(st.Winner, 0), 1)], false, false)
+	case CallDraw:
+		start = r.WinTime
+		ends = v.endTick(&r.Draw, false, false)
+	default:
+		return 0, 0
+	}
+	if ends < 0 {
+		return start, -1
+	}
+	return start, ends - 1
+}
+
+// bothEnd is the first tick at which two calls have both ended, -1 when one
+// never does.
+func bothEnd(a, b int) int {
+	if a < 0 || b < 0 {
+		return -1
+	}
+	return max(a, b)
+}
+
+// endTick is the first animTime (1 at the first tick of the call) at which
+// AnimTextSnd.End is true for a, -1 when it never is. inf is End's second
+// argument (a held last frame counts as the end), actionFirst whether the game
+// moves the action before it asks (the fight call) or after (the others), which
+// is one tick of difference.
+func (v *View) endTick(a *lifebar.Announcement, inf, actionFirst bool) int {
+	if a.DisplayTime >= 0 {
+		return max(a.DisplayTime, 1)
+	}
+	var frames []air.Frame
+	switch {
+	case a.Element.HasAnim:
+		frames = v.lb.Animations[a.Element.Anim].Frames
+	case a.Element.HasSprite:
+		frames = []air.Frame{{Time: -1}}
+	}
+	if len(frames) == 0 {
+		return 1
+	}
+	late := 1
+	if actionFirst {
+		late = 0
+	}
+	total := 0
+	held := frames[len(frames)-1].Time == -1
+	for i, f := range frames {
+		if i == len(frames)-1 && held {
+			break
+		}
+		total += f.Time
+	}
+	if held {
+		if !inf {
+			return -1
+		}
+		return max(total+late, 1)
+	}
+	return max(total+late, 1)
+}

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-24
+
+### Added
+- `View.CallTimes(call, state)` and the WASM call `viewCallTimes(view, call, stateJSON)`: when a call shows and for how long, from Ikemen GO's source (`AnimTextSnd.End`, `common.go:1718`; the call timers of `fightscreen.go:3684-3840`): the wait (`round.time`, `fight.time`, `ko.time` plus the finish call delay, `win.time`), then a `displaytime` of 0 or more in ticks, a negative one by the action (played once; a held last frame ends the round and fight calls as it is reached, never the KO and win calls). From the source, not measured on the real program: the one tick between a call that moves its action before it asks (the fight call) and one that asks first is the least certain part.
+
 ## [0.21.0] - 2026-12-24
 
 ### Added

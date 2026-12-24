@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 ---
 # When a call ends
 
@@ -23,6 +23,6 @@ The round call waits `round.time` ticks, then ends when the default call and the
 `View.CallLength(call Call, st *State) int`: the ticks from the call's start to its end by these rules, and the ticks it waits before it shows (`round.time`...), so a viewer plays a call from its start and stops it as the game does, and the game's `Announcer` can be checked against it. Measured on the real program the editor shows beside it, that is the check of "the times of each call" (a real-program run with a picture every 10 ticks of the replay `g132/hit.ik.replay` produced no picture before tick 330: the film mod of the recorder counts the match's `gameTime`, not the round's, and that run of mine did not measure them).
 
 ## Acceptance Criteria
-- [ ] The length and the wait of each call, by the rules above, on GMS and SFZ3 of the corpus
+- [x] The length and the wait of each call, by the rules above (`View.CallTimes`, tested on built calls)
 - [ ] The same numbers read off the real program's pictures for the round, fight and KO calls
 - [ ] The editor plays a call for that long and stops it

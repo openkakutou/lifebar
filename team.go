@@ -97,6 +97,11 @@ func (r reader) gaugeBar(k iniKeys, pre string) GaugeBar {
 // p1.value50.. A variant 0 is the one shown below every other, in place of
 // the base text.
 func textVariants(k iniKeys, pre, name, fallback string) []TextVariant {
+	return textVariantsAt(k, pre, name, fallback, 0, 0)
+}
+
+// textVariantsAt is textVariants for texts on layer layerNo with align by default.
+func textVariantsAt(k iniKeys, pre, name, fallback string, layerNo, align int) []TextVariant {
 	seen := map[int]bool{}
 	var out []TextVariant
 	for _, runs := range keyDigitRuns(k, pre, name) {
@@ -106,7 +111,7 @@ func textVariants(k iniKeys, pre, name, fallback string) []TextVariant {
 		}
 		seen[n] = true
 		textPrefix := pre + name + strconv.Itoa(n) + "."
-		out = append(out, TextVariant{From: n, Text: text(k, textPrefix, fallback, 0, 0)})
+		out = append(out, TextVariant{From: n, Text: text(k, textPrefix, fallback, layerNo, align)})
 	}
 	slices.SortFunc(out, func(a, b TextVariant) int { return a.From - b.From })
 	return out

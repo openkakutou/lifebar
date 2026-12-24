@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-24
+
+### Added
+- `Fighter.Hit` (`HitYes`, `HitNot`, the zero `HitFromLife` as before): the engine's getHit, which freezes the trailing life fill while the fighter is in its hit reaction and for `mid.delay` after, where a drop in life froze it for the tick after the drop.
+- The combo text as Ikemen GO writes it: `%p` (with `format.decimal.places` and `.separator`), several lines (`\n`), `counterN.` and `textN.` by hit count, the text as a sprite or animation, autoalign, and the counter and text shakes; `Combo.Percent` and `Combo.Changed` in the state; the counter is drawn over the text (decision 010).
+- `List.Owners` and the wire key `"owners":[[section,side,from,to],...]` name the element each run of ops belongs to, for the lifebar editor.
+- The elements on layer -1 are drawn, first in `List.Layers` (Z-S Green's combo, EVE_remaster's backgrounds and faces, PROJECT_M's round calls).
+
 ## [0.15.0] - 2026-12-24
 
 ### Added

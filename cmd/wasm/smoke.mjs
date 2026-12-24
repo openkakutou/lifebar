@@ -254,9 +254,15 @@ assert(
 );
 assertEqual(list.texts, [], "composeView: a lifebar font draws no built-in text");
 assert(
-	list.layers.length > 0 && list.layers[0][1] === 0 && list.layers[list.layers.length - 1][2] === list.ops.length && list.layers.every(([layer]) => layer >= 0 && layer <= 2),
-	`composeView: the layers cut the ops from the first to the last, each on a layer 0 to 2 (got: ${JSON.stringify(list.layers)})`,
+	list.layers.length > 0 && list.layers[0][1] === 0 && list.layers[list.layers.length - 1][2] === list.ops.length && list.layers.every(([layer]) => layer >= -1 && layer <= 2),
+	`composeView: the layers cut the ops from the first to the last, each on a layer -1 to 2 (got: ${JSON.stringify(list.layers)})`,
 );
+
+assert(
+	list.owners.length > 0 && list.owners[0][2] === 0 && list.owners[list.owners.length - 1][3] === list.ops.length && list.owners.every(([kind, side]) => typeof kind === "string" && side >= -1 && side <= 1),
+	`composeView: the owners cut the ops from the first to the last, each a section and a side (got: ${JSON.stringify(list.owners)})`,
+);
+assert(list.owners.some(([kind, side]) => kind === "lifebar" && side === 0) && list.owners.some(([kind, side]) => kind === "time" && side === -1), "composeView: the life bar of side 0 and the timer, shared by both, are owners");
 
 const glyph = lifebarApi.viewGlyph(opened.view, 1, 0, 49);
 assert(glyph.error === null && glyph.width === 9 && glyph.height === 13 && glyph.pixels.length === 9 * 13 * 4, `viewGlyph: the glyph of 1 is 9x13 RGBA (got: ${glyph.error} ${glyph.width}x${glyph.height})`);

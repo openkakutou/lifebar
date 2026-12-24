@@ -1,6 +1,7 @@
 package view
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -9,43 +10,160 @@ import (
 )
 
 // addCombos adds each side's combo counter where it has slid to
-// (FightScreenCombo.draw, fs.go:2723): its background, the counter (%i the
-// hits), the text (%i the hits, %d the damage), the top.
-// shortcut: autoalign, the hit-count font variants, %p and the shakes are
-// not applied; upgrade with the lifebar's own parameters when a lifebar needs them.
+// (FightScreenCombo.draw, fightscreen.go:2735-2830): the background, the text
+// as an animation or sprite, the text (several lines, %i the hits, %d the
+// damage, %p its percentage), the counter (%i the hits), the top, each on its
+// layer. The counter and the text are the variants the hits reach and shake
+// for the ticks after the hits changed; with autoalign the first team's text
+// and background move right by the width of its counter, and the second team's
+// counter left by the width of its text.
 func (v *View) addCombos(st *State, ticks int) {
 	s := v.screen()
 	for i := range v.lb.Combo {
-		co := &v.lb.Combo[i]
-		c := &st.Combos[i]
-		if !c.Shown {
-			continue
-		}
-		pos := co.Pos
-		if co.StartX <= 0 {
-			if i == 0 {
-				pos[0] += int(c.X)
-			} else {
-				pos[0] -= int(c.X)
-			}
-		}
-		for layer := range 3 {
-			v.beginLayer(layer)
-			v.addElement(s, &co.Bg, pos, layer, ticks)
-		}
-		hits := strconv.Itoa(c.Hits)
-		if co.Counter.Font.No >= 0 {
-			v.addText(s, &co.Counter, pos, strings.Replace(co.Counter.Text, "%i", hits, 1), ticks)
-		}
-		if co.Text.Font.No >= 0 {
-			text := strings.Replace(co.Text.Text, "%i", hits, 1)
-			v.addText(s, &co.Text, pos, strings.Replace(text, "%d", strconv.Itoa(c.Damage), 1), ticks)
-		}
-		for layer := range 3 {
-			v.beginLayer(layer)
-			v.addElement(s, &co.Top, pos, layer, ticks)
+		if st.Combos[i].Shown {
+			v.addCombo(s, &v.lb.Combo[i], &st.Combos[i], i, ticks)
 		}
 	}
+}
+
+func (v *View) addCombo(s lifebar.Screen, co *lifebar.Combo, c *Combo, side, ticks int) {
+	fnt := float32(1)
+	if v.lb.DoubleRes {
+		fnt = 0.5
+	}
+	counter := lifebar.PickTextPoints(co.Counter, co.CounterVariants, c.Hits)
+	text := lifebar.PickTextPoints(co.Text, co.TextVariants, c.Hits)
+	anim := lifebar.PickPoints(co.TextAnim, co.TextAnimVariants, c.Hits)
+	counterText := strings.Replace(counter.Text, "%i", strconv.Itoa(c.Hits), 1)
+	lines := comboLines(text.Text, co, c)
+
+	// x is where the block is, from pos.
+	x := float32(0)
+	if co.StartX <= 0 {
+		x = float32(c.X)
+		if side == 1 {
+			x = -x
+		}
+	}
+	counterWidth := v.textWidth(&counter, counterText, fnt)
+	if side == 0 && co.AutoAlign {
+		x += counterWidth
+	}
+	counterShift := float32(0)
+	if side == 0 && co.AutoAlign {
+		counterShift = counterWidth
+	}
+	lineHeight, blockWidth := v.textBlock(&text, lines, fnt)
+	if side == 1 && co.AutoAlign {
+		counterShift = blockWidth
+	}
+	age := ticks
+	if c.Changed > 0 {
+		age = c.Changed
+	}
+
+	for layer := FirstLayer; layer <= LastLayer; layer++ {
+		v.beginLayer(layer)
+		v.beginOwner(SectionCombo, side)
+		bg := co.Bg
+		bg.Layout.Offset[0] += x
+		v.addElement(s, &bg, co.Pos, layer, ticks)
+		textAnim := shakenElement(anim, co.TextShake, c.Changed)
+		textAnim.Layout.Offset[0] += x
+		v.addElement(s, &textAnim, co.Pos, layer, ticks)
+		if text.Font.No >= 0 && text.Layout.LayerNo == layer {
+			_, _, scale := co.TextShake.At(c.Changed)
+			for k, line := range lines {
+				shaken := shakenText(text, co.TextShake, c.Changed)
+				shaken.Layout.Offset[0] += x
+				shaken.Layout.Offset[1] += float32(k) * lineHeight * float32(scale)
+				v.addText(s, &shaken, co.Pos, line, age)
+			}
+		}
+		if counter.Font.No >= 0 && counter.Layout.LayerNo == layer {
+			shaken := shakenText(counter, co.CounterShake, c.Changed)
+			shaken.Layout.Offset[0] += x - counterShift
+			v.addText(s, &shaken, co.Pos, counterText, age)
+		}
+		top := co.Top
+		top.Layout.Offset[0] += x
+		v.addElement(s, &top, co.Pos, layer, ticks)
+	}
+}
+
+// shakenText is t moved and scaled by shake age ticks after the hits changed:
+// Ikemen GO prints it at (position + shake) / scale with its drawing scale
+// times the shake's, so its own offset is scaled with it and the shake's offset
+// is not (FightScreenCombo.draw, fightscreen.go:2797-2819).
+func shakenText(t lifebar.Text, shake lifebar.Shake, age int) lifebar.Text {
+	dx, dy, scale := shake.At(age)
+	t.Layout.Offset, t.Layout.Scale = shakenLayout(t.Layout, dx, dy, scale)
+	return t
+}
+
+// shakenElement is shakenText for an element.
+func shakenElement(e lifebar.Element, shake lifebar.Shake, age int) lifebar.Element {
+	dx, dy, scale := shake.At(age)
+	e.Layout.Offset, e.Layout.Scale = shakenLayout(e.Layout, dx, dy, scale)
+	return e
+}
+
+func shakenLayout(l lifebar.Layout, dx, dy, scale float64) (offset, size [2]float32) {
+	factor := float32(scale)
+	offset = [2]float32{l.Offset[0]*factor + float32(dx), l.Offset[1]*factor + float32(dy)}
+	size = [2]float32{l.Scale[0] * factor, l.Scale[1] * factor}
+	return offset, size
+}
+
+// comboLines is the combo text with %i, %d and %p replaced, split at each \n
+// written in the file.
+func comboLines(template string, co *lifebar.Combo, c *Combo) []string {
+	if template == "" {
+		return nil
+	}
+	text := strings.Replace(template, "%i", strconv.Itoa(c.Hits), 1)
+	text = strings.Replace(text, "%d", strconv.Itoa(c.Damage), 1)
+	if strings.Contains(template, "%p") {
+		text = strings.Replace(text, "%p", comboPercent(co, c.Percent), 1)
+	}
+	return strings.Split(text, `\n`)
+}
+
+// comboPercent is the percentage cut, not rounded, to the decimal places of the
+// section and written with its separator (fightscreen.go:2775-2788).
+func comboPercent(co *lifebar.Combo, percent float64) string {
+	places := max(co.DecimalPlaces, 0)
+	scale := math.Pow10(places)
+	cut := math.Floor(float64(float32(percent))*scale) / scale
+	written := strconv.FormatFloat(cut, 'f', places, 64)
+	whole, fraction, found := strings.Cut(written, ".")
+	if places > 0 && found {
+		return whole + co.DecimalSeparator + fraction
+	}
+	return whole
+}
+
+// textWidth is the width in lifebar units of text printed as t, 0 when its
+// font is not loaded (Fnt.TextWidth times the layout's and the font's scale).
+func (v *View) textWidth(t *lifebar.Text, text string, fnt float32) float32 {
+	f := v.fonts[t.Font.No]
+	if f == nil {
+		return 0
+	}
+	return float32(f.width(text, t.Font.Bank)) * t.Layout.Scale[0] * fnt
+}
+
+// textBlock is the height of a line of t and the width of its widest line.
+func (v *View) textBlock(t *lifebar.Text, lines []string, fnt float32) (lineHeight, width float32) {
+	f := v.fonts[t.Font.No]
+	if f == nil {
+		return 0, 0
+	}
+	lineHeight = float32(f.size[1]+f.spacing[1]) * t.Layout.Scale[1] * fnt
+	for _, line := range lines {
+		width = max(width, v.textWidth(t, line, fnt))
+	}
+	return lineHeight, width
 }
 
 // addFaces adds each slot's portrait (FightScreenFace.draw,
@@ -55,17 +173,19 @@ func (v *View) addCombos(st *State, ticks int) {
 func (v *View) addFaces(ticks int, faces *Faces) {
 	s := v.screen()
 	fr := &v.fr
-	for layer := range 3 {
+	for layer := FirstLayer; layer <= LastLayer; layer++ {
 		v.beginLayer(layer)
 		for side := range fr.sides {
 			sf := &fr.sides[side]
 			first, last, step := seatOrder(sf.count, sf.layout.Face[side].LeaderOnTop)
 			for k := first; k != last; k += step {
 				fa := &sf.layout.Face[SlotOf(side, k)]
+				v.beginOwner(SectionFace, side)
 				if k == 0 {
 					v.addTeammateFaces(s, sf, &sf.layout.Face[side].Teammate, layer, ticks, faces)
 				}
 				seat := &sf.bars[k]
+				v.beginOwner(SectionFace, side)
 				v.addElement(s, &fa.Bg, fa.Pos, layer, ticks)
 				v.addElement(s, &fa.Bg0, fa.Pos, layer, ticks)
 				v.addElement(s, &fa.Bg1, fa.Pos, layer, ticks)
@@ -150,8 +270,9 @@ func (v *View) addWinIcons(st *State, ticks int) {
 			return [2]int{wi.Pos[0] + wi.IconOffset[0]*k, wi.Pos[1] + wi.IconOffset[1]*k}
 		}
 		wins := st.Wins[i]
-		for layer := range 3 {
+		for layer := FirstLayer; layer <= LastLayer; layer++ {
 			v.beginLayer(layer)
+			v.beginOwner(SectionWinIcon, i)
 			for k := range min(wi.UseIconUpTo, st.WinsNeeded[i]) {
 				v.addElement(s, &wi.Bg0, at(k), layer, ticks)
 			}
@@ -166,6 +287,7 @@ func (v *View) addWinIcons(st *State, ticks int) {
 			}
 		}
 		if len(wins) > wi.UseIconUpTo && wi.Counter.Font.No >= 0 {
+			v.beginOwner(SectionWinIcon, i)
 			v.addText(s, &wi.Counter, wi.Pos, strings.Replace(wi.Counter.Text, "%i", strconv.Itoa(len(wins)), 1), ticks)
 		}
 	}
@@ -181,11 +303,13 @@ func (v *View) addCalls(st *State) {
 			continue
 		}
 		a := v.announcement(shown.Call, st)
-		for layer := range 3 {
+		for layer := FirstLayer; layer <= LastLayer; layer++ {
 			v.beginLayer(layer)
+			v.beginOwner(SectionRound, SharedSide)
 			v.addElement(s, &a.Element, pos, layer, shown.Elapsed)
 		}
 		if a.Text.Text != "" {
+			v.beginOwner(SectionRound, SharedSide)
 			v.addText(s, &a.Text, pos, callText(a.Text.Text, st.Round, st.WinnerNames), shown.Elapsed)
 		}
 	}

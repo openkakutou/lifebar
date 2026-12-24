@@ -808,14 +808,25 @@ func (r reader) combo(s iniSection, team int) Combo {
 		}
 	}
 	c := Combo{
-		Counter:     text(k, prefix+"counter.", "%i", 2, align),
-		Text:        text(k, prefix+"text.", "", 2, align),
-		Bg:          r.element(k, prefix+"bg0.", 2),
-		Top:         r.element(k, prefix+"top.", 2),
-		DisplayTime: 90,
-		ShowSpeed:   8,
-		HideSpeed:   4,
-		AutoAlign:   true,
+		Counter:          text(k, prefix+"counter.", "%i", 2, align),
+		CounterVariants:  textVariantsAt(k, prefix, "counter", "%i", 2, align),
+		Text:             text(k, prefix+"text.", "", 2, align),
+		TextVariants:     textVariantsAt(k, prefix, "text", "", 2, align),
+		TextAnim:         r.element(k, prefix+"text.", 2),
+		TextAnimVariants: r.textAnimVariants(k, prefix),
+		Bg:               r.element(k, prefix+"bg0.", 2),
+		Top:              r.element(k, prefix+"top.", 2),
+		CounterShake:     counterShake(k, prefix),
+		TextShake:        textShake(k, prefix),
+		DisplayTime:      90,
+		ShowSpeed:        8,
+		HideSpeed:        4,
+		AutoAlign:        true,
+	}
+	// The decimal format is shared by both teams and has no team prefix.
+	s.keys.ints("format.decimal.places", &c.DecimalPlaces)
+	if separator, ok := s.keys.quoted("format.decimal.separator"); ok {
+		c.DecimalSeparator = separator
 	}
 	k.ints(prefix+"pos", &c.Pos[0], &c.Pos[1])
 	k.floats(prefix+"start.x", &c.StartX)
@@ -832,6 +843,60 @@ func (r reader) combo(s iniSection, team int) Combo {
 		c.StartX = r.mirrorStartX(c.Pos[0], c.StartX)
 	}
 	return c
+}
+
+// textAnimVariants reads the animation or sprite of each textN. of a combo, as
+// the text variants are keyed (fightscreen.go:2565-2572).
+func (r reader) textAnimVariants(k iniKeys, prefix string) []Variant {
+	var out []Variant
+	for _, v := range textVariantsAt(k, prefix, "text", "", 2, 0) {
+		element := r.element(k, prefix+"text"+strconv.Itoa(v.From)+".", 2)
+		out = append(out, Variant{From: v.From, Element: element})
+	}
+	return out
+}
+
+// counterShake reads a combo counter's shake: the old keys counter.shake,
+// counter.time and counter.mult, then the new counter.shake.* ones over them
+// (fightscreen.go:2536-2562).
+func counterShake(k iniKeys, prefix string) Shake {
+	s := defaultShake()
+	var old bool
+	k.flag(prefix+"counter.shake", &old)
+	if old {
+		s.Time, s.Phase, s.Scale = 8, 90, 1.35
+	}
+	k.ints(prefix+"counter.time", &s.Time)
+	var mult float32
+	if k.floats(prefix+"counter.mult", &mult) {
+		s.Scale = 1 + float32(s.Time)*mult
+	}
+	return readShake(k, prefix+"counter.shake.", s)
+}
+
+// textShake reads a combo text's shake, the new keys only (fightscreen.go:2574-2582).
+func textShake(k iniKeys, prefix string) Shake {
+	return readShake(k, prefix+"text.shake.", defaultShake())
+}
+
+// readShake reads the keys pre+time, freq, phase, ampl, scale, dir, diradd and
+// decay over s; a freq sets the phase to 90 when it is 90 or more and 0 otherwise
+// before phase is read (ComboShake.setDefaultPhase).
+func readShake(k iniKeys, pre string, s Shake) Shake {
+	k.ints(pre+"time", &s.Time)
+	if k.floats(pre+"freq", &s.Freq) {
+		s.Phase = 0
+		if s.Freq >= 90 {
+			s.Phase = 90
+		}
+	}
+	k.floats(pre+"phase", &s.Phase)
+	k.floats(pre+"ampl", &s.Ampl)
+	k.floats(pre+"scale", &s.Scale)
+	k.floats(pre+"dir", &s.Dir)
+	k.floats(pre+"diradd", &s.DirAdd)
+	k.floats(pre+"decay", &s.Decay)
+	return s
 }
 
 // action is readFightScreenAction (fightscreen.go:3088) for team 1 or 2.

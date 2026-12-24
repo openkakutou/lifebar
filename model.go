@@ -552,16 +552,33 @@ type Time struct {
 // keys shared by both teams (MUGEN syntax without team2.pos), StartX is left
 // as written and Pos[0] becomes Localcoord[0] - pos.x.
 type Combo struct {
-	Pos         [2]int  `json:"pos"`
-	StartX      float32 `json:"startX"`
-	Counter     Text    `json:"counter"`
-	Text        Text    `json:"text"`
-	Bg          Element `json:"bg"`
-	Top         Element `json:"top"`
-	DisplayTime int     `json:"displayTime"` // 90 by default
-	ShowSpeed   float32 `json:"showSpeed"`   // at least 1, 8 by default
-	HideSpeed   float32 `json:"hideSpeed"`   // 4 by default
-	AutoAlign   bool    `json:"autoAlign"`   // true by default
+	Pos     [2]int  `json:"pos"`
+	StartX  float32 `json:"startX"`
+	Counter Text    `json:"counter"`
+	// CounterVariants and TextVariants are the counterN. and textN. texts, in
+	// rising order of From: the one with the highest From the hit count reaches
+	// is shown instead of the base (fightscreen.go:399-415, 2754-2767).
+	CounterVariants []TextVariant `json:"counterVariants"`
+	Text            Text          `json:"text"`
+	TextVariants    []TextVariant `json:"textVariants"`
+	// TextAnim is the text. element: the combo text can also be an animation or
+	// a sprite (fightscreen.go:2565-2572), with its variants by hit count.
+	TextAnim         Element   `json:"textAnim"`
+	TextAnimVariants []Variant `json:"textAnimVariants"`
+	Bg               Element   `json:"bg"`
+	Top              Element   `json:"top"`
+	// CounterShake and TextShake shake the counter and the text when the hit
+	// count changes.
+	CounterShake Shake   `json:"counterShake"`
+	TextShake    Shake   `json:"textShake"`
+	DisplayTime  int     `json:"displayTime"` // 90 by default
+	ShowSpeed    float32 `json:"showSpeed"`   // at least 1, 8 by default
+	HideSpeed    float32 `json:"hideSpeed"`   // 4 by default
+	AutoAlign    bool    `json:"autoAlign"`   // true by default
+	// DecimalPlaces and DecimalSeparator format the %p of the text (the
+	// [Combo] format.decimal.places and format.decimal.separator).
+	DecimalPlaces    int    `json:"decimalPlaces"`
+	DecimalSeparator string `json:"decimalSeparator"`
 }
 
 // Action is an [Action] team: where its messages stack, how they slide, and

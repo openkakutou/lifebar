@@ -91,6 +91,25 @@ type Gauge struct {
 	Max    int  `json:"max"`
 }
 
+// HitState is whether a fighter is getting hit, as the lifebar's trailing life
+// bar reads it (Ikemen GO's getHit: it has received hits or is in a hit
+// reaction, and is not KO'd over: LifeBar.step, fightscreen.go:558). Only the
+// life bar's trailing fill reads it: the power, guard, stun and red life bars
+// are drawn from values the state already holds (fightscreen.go has no other
+// receivedHits or moveType read in a bar).
+type HitState int
+
+// The hit states. The zero value is what a viewer's sliders give: nobody
+// says whether the fighter is hit, so a drop in its life stands for the hit.
+const (
+	// HitFromLife: a drop in life since the last tick is a hit.
+	HitFromLife HitState = iota
+	// HitNot: the fighter is not getting hit, whatever its life did.
+	HitNot
+	// HitYes: the fighter is getting hit.
+	HitYes
+)
+
 // Fighter is what a bar slot shows of one fighter.
 type Fighter struct {
 	Name string `json:"name"`
@@ -106,6 +125,9 @@ type Fighter struct {
 	// RedLife is its red life, the life it could win back, when RedLifeOn.
 	RedLife   int  `json:"redLife"`
 	RedLifeOn bool `json:"redLifeOn"`
+	// Hit says whether it is getting hit: a match gives HitYes or HitNot every
+	// tick (the engine's getHit); the zero value lets a drop in life say it.
+	Hit HitState `json:"hit"`
 }
 
 // Member is a character of a Turns side, waiting or fought.
@@ -158,6 +180,13 @@ type Combo struct {
 	Hits   int     `json:"hits"`
 	Damage int     `json:"damage"`
 	X      float64 `json:"x"`
+	// Percent is the damage of the combo as a share of the life of what it
+	// hit, in percent (the %p of the combo text).
+	Percent float64 `json:"percent"`
+	// Changed is the ticks since the hit count last changed, that tick being 1:
+	// the counter and the text shake for as long as the lifebar says (0 for no
+	// shake), and their palette effects start again from it.
+	Changed int `json:"changed"`
 }
 
 // Call is a lifebar announcement.

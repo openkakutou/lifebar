@@ -42,10 +42,17 @@ import (
 //
 // A list drawn by a View also ends with "layers":[[layer,from,to],...], the
 // runs of "ops" (indexes from 0, to excluded) in order and without a gap, each
-// on one layer 0 to 2 of Ikemen GO's passes over the fight screen: a host that
+// on one layer -1 to 2 of Ikemen GO's passes over the fight screen: a host that
 // paints the match's sprites between the layers paints the runs of layer 0,
 // the match's layer 0, the runs of layer 1, and so on; a painter that does not
 // read the key paints "ops" whole, as before.
+//
+// It also ends with "owners":[[section,side,from,to],...], the runs of
+// "ops" in order and without a gap, each belonging to one element of the
+// lifebar: section "lifebar", "powerbar", "guardbar", "stunbar", "face", "name", "time",
+// "winicon", "combo", "action" (the messages) or "round" (the calls), and the
+// side 0 or 1, -1 for an element both sides share ("time", "round"). A painter that does not read it draws
+// what it drew.
 //
 // A painter must skip an op code it does not know, and read an op's first
 // fields only: a field added to an op later comes last (decision 006).
@@ -73,6 +80,21 @@ func (l *List) AppendJSON(b []byte) []byte {
 			}
 			b = append(b, '[')
 			b = strconv.AppendInt(b, int64(span.Layer), 10)
+			b = appendCount(b, span.From)
+			b = appendCount(b, span.To)
+			b = append(b, ']')
+		}
+		b = append(b, ']')
+	}
+	if len(l.Owners) > 0 {
+		b = append(b, `,"owners":[`...)
+		for i, span := range l.Owners {
+			if i > 0 {
+				b = append(b, ',')
+			}
+			b = append(b, '[')
+			b = appendString(b, string(span.Section))
+			b = appendCount(b, span.Side)
 			b = appendCount(b, span.From)
 			b = appendCount(b, span.To)
 			b = append(b, ']')

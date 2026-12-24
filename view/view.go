@@ -99,12 +99,52 @@ type List struct {
 	// Tints are the palette effects of the OpTint ops, by Op.Effect.
 	Tints []lifebar.Tint
 	// Layers cut Ops into runs, in order and without a gap, each on one layer
-	// (0 to 2) of Ikemen GO's four passes over the fight screen: a host that
+	// (-1 to 2) of Ikemen GO's four passes over the fight screen: a host that
 	// paints the match's sprites between the layers paints the runs of layer 0,
 	// then the match's layer 0, and so on. A host that ignores them paints Ops
-	// whole, as before. Elements on layer -1 are not drawn by the view.
+	// whole, as before.
 	Layers []LayerSpan
+	// Owners cut Ops into runs, in order and without a gap, each of one element
+	// of the lifebar: the section it belongs to and its side. An editor that finds an op under the
+	// pointer finds there the element to drag.
+	Owners []OwnerSpan
 }
+
+// FirstLayer and LastLayer are the layers of Ikemen GO's four passes over the
+// fight screen, -1 under the match's sprites to 2 over all of them.
+const (
+	FirstLayer = -1
+	LastLayer  = 2
+)
+
+// Section is a part of the lifebar an op belongs to.
+type Section string
+
+// The sections. Their names are the ones of the wire.
+const (
+	SectionLife    Section = "lifebar"
+	SectionPower   Section = "powerbar"
+	SectionGuard   Section = "guardbar"
+	SectionStun    Section = "stunbar"
+	SectionFace    Section = "face"
+	SectionName    Section = "name"
+	SectionTime    Section = "time"
+	SectionWinIcon Section = "winicon"
+	SectionCombo   Section = "combo"
+	SectionAction  Section = "action"
+	SectionRound   Section = "round"
+)
+
+// OwnerSpan says that Ops[From:To] belong to the element of Section on Side:
+// 0 or 1, or SharedSide for an element both sides share ([Time], [Round]).
+type OwnerSpan struct {
+	Section  Section
+	Side     int
+	From, To int
+}
+
+// SharedSide is the side of an element both sides share.
+const SharedSide = -1
 
 // LayerSpan says that Ops[From:To] are on Layer.
 type LayerSpan struct {
@@ -113,6 +153,7 @@ type LayerSpan struct {
 
 func (l *List) reset() {
 	l.Layers = l.Layers[:0]
+	l.Owners = l.Owners[:0]
 	l.Ops = l.Ops[:0]
 	l.Texts = l.Texts[:0]
 	l.Tints = l.Tints[:0]
@@ -314,9 +355,12 @@ func (v *View) stepMeters(fr *frame) {
 		for k := range sf.count {
 			slot := SlotOf(side, k)
 			health := sf.bars[k].health
-			// A drop in life stands in for Ikemen GO's getHit, which freezes the
-			// trailing fill.
-			hit := health < v.health[slot]
+			// The host's getHit freezes the trailing fill; without one, a drop in
+			// life stands in for it.
+			hit := sf.bars[k].hit == HitYes
+			if sf.bars[k].hit == HitFromLife {
+				hit = health < v.health[slot]
+			}
 			life := &sf.layout.Life[slot]
 			mid := &life.Mid
 			fr.meters[slot].Step(*life, lifebar.LifeTick{Life: float32(LifeFraction(health, sf.bars[k].lifeMax)), GetHit: hit, HasMid: mid.HasAnim || mid.HasSprite})
@@ -358,7 +402,7 @@ func (v *View) paint(l *List, ticks int, fr *frame, seconds int) {
 	l.reset()
 	v.out = l
 	s := v.screen()
-	for layer := range 3 {
+	for layer := FirstLayer; layer <= LastLayer; layer++ {
 		v.beginLayer(layer)
 		for side := range fr.sides {
 			v.addLifeBars(s, fr, side, layer, ticks)
@@ -375,19 +419,22 @@ func (v *View) paint(l *List, ticks int, fr *frame, seconds int) {
 		for side := range fr.sides {
 			v.addNameBgs(s, fr, side, layer, ticks)
 		}
+		v.beginOwner(SectionTime, SharedSide)
 		v.addElement(s, &v.lb.Time.Bg, v.lb.Time.Pos, layer, ticks)
 	}
 	v.addTexts(s, fr, seconds, ticks)
-	for layer := range 3 {
+	for layer := FirstLayer; layer <= LastLayer; layer++ {
 		v.beginLayer(layer)
 		for side := range fr.sides {
 			sf := &fr.sides[side]
 			first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
 			for k := first; k != last; k += step {
 				n := &sf.layout.Name[SlotOf(side, k)]
+				v.beginOwner(SectionName, side)
 				v.addElement(s, &n.Top, n.Pos, layer, ticks)
 			}
 		}
+		v.beginOwner(SectionTime, SharedSide)
 		v.addElement(s, &v.lb.Time.Top, v.lb.Time.Pos, layer, ticks)
 	}
 }
@@ -406,6 +453,7 @@ func (v *View) addLifeBars(s lifebar.Screen, fr *frame, side, layer, ticks int) 
 	first, last, step := seatOrder(sf.count, sf.layout.Life[side].LeaderOnTop)
 	for k := first; k != last; k += step {
 		slot := SlotOf(side, k)
+		v.beginOwner(SectionLife, side)
 		m := &fr.meters[slot]
 		life := &sf.layout.Life[slot]
 		var bar picked
@@ -428,6 +476,7 @@ func (v *View) addPowerBars(s lifebar.Screen, fr *frame, side, layer, ticks int)
 		if k != 0 && sf.sharedPower {
 			continue
 		}
+		v.beginOwner(SectionPower, side)
 		p := sf.bars[k].power
 		pb := &sf.layout.Power[SlotOf(side, k)]
 		var bar picked
@@ -472,6 +521,7 @@ func (v *View) addNameBgs(s lifebar.Screen, fr *frame, side, layer, ticks int) {
 	first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
 	for k := first; k != last; k += step {
 		n := &sf.layout.Name[SlotOf(side, k)]
+		v.beginOwner(SectionName, side)
 		if k == 0 {
 			mates, count := sf.teammates(n.Teammate.KoHide, n.Teammate.Pos, n.Teammate.Spacing)
 			for _, mate := range mates[:count] {
@@ -519,7 +569,7 @@ func (v *View) addBarBody(s lifebar.Screen, b *picked, layer, ticks int, f fills
 	v.addElement(s, b.bg0(), b.bar.Pos, layer, ticks)
 	v.addElement(s, b.bg1(), b.bar.Pos, layer, ticks)
 	v.addElement(s, b.bg2(), b.bar.Pos, layer, ticks)
-	if b.bar.Mid.Layout.LayerNo == layer || b.front().Layout.LayerNo == layer || f.red.layer() == layer {
+	if b.bar.Mid.Layout.LayerNo == layer || b.front().Layout.LayerNo == layer || (f.red.on && f.red.layer() == layer) {
 		v.addFills(s, b, layer, ticks, f)
 	}
 }
@@ -664,6 +714,7 @@ func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds, ticks int) {
 		first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
 		for k := first; k != last; k += step {
 			n := &sf.layout.Name[SlotOf(side, k)]
+			v.beginOwner(SectionName, side)
 			if k == 0 && n.Teammate.Name.Font.No >= 0 {
 				mates, count := sf.teammates(n.Teammate.KoHide, n.Teammate.Pos, n.Teammate.Spacing)
 				for _, mate := range mates[:count] {
@@ -676,6 +727,7 @@ func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds, ticks int) {
 		}
 	}
 	if v.lb.Time.Counter.Font.No >= 0 {
+		v.beginOwner(SectionTime, SharedSide)
 		timer := "o"
 		points := math.MaxInt // the highest counterN. shows without a time limit
 		if seconds != NoTimeLimit {
@@ -688,26 +740,64 @@ func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds, ticks int) {
 }
 
 // beginLayer says that the ops added from now on are on layer, until the next
-// call. A run that follows one of the same layer is joined to it.
+// call. A run that follows one of the same layer is joined to it, and an empty
+// one is taken over.
 func (v *View) beginLayer(layer int) {
 	v.layer = layer
 	l := v.out
-	l.endLayers()
-	n := len(l.Layers)
-	if n > 0 && l.Layers[n-1].Layer == layer && l.Layers[n-1].To == len(l.Ops) {
-		return
+	if n := len(l.Layers); n > 0 {
+		last := &l.Layers[n-1]
+		last.To = len(l.Ops)
+		if last.Layer == layer {
+			return
+		}
+		if last.From == last.To {
+			l.Layers = l.Layers[:n-1]
+			if n > 1 && l.Layers[n-2].Layer == layer {
+				l.Layers[n-2].To = len(l.Ops)
+				return
+			}
+		}
 	}
 	l.Layers = append(l.Layers, LayerSpan{Layer: layer, From: len(l.Ops), To: len(l.Ops)})
 }
 
-// endLayers closes the last run at the end of the ops, and drops it when it is empty.
+// endLayers closes the last run of layers and of owners at the end of the ops,
+// and drops it when it is empty.
 func (l *List) endLayers() {
-	n := len(l.Layers)
-	if n == 0 {
-		return
+	if n := len(l.Layers); n > 0 {
+		l.Layers[n-1].To = len(l.Ops)
+		if l.Layers[n-1].From == l.Layers[n-1].To {
+			l.Layers = l.Layers[:n-1]
+		}
 	}
-	l.Layers[n-1].To = len(l.Ops)
-	if l.Layers[n-1].From == l.Layers[n-1].To {
-		l.Layers = l.Layers[:n-1]
+	if n := len(l.Owners); n > 0 {
+		l.Owners[n-1].To = len(l.Ops)
+		if l.Owners[n-1].From == l.Owners[n-1].To {
+			l.Owners = l.Owners[:n-1]
+		}
 	}
+}
+
+// beginOwner says that the ops added from now on belong to the element of
+// section and side, until the next call. A run that follows one of the
+// same owner is joined to it, and an empty one is taken over.
+func (v *View) beginOwner(section Section, side int) {
+	l := v.out
+	owner := OwnerSpan{Section: section, Side: side, From: len(l.Ops), To: len(l.Ops)}
+	if n := len(l.Owners); n > 0 {
+		last := &l.Owners[n-1]
+		last.To = len(l.Ops)
+		if last.Section == section && last.Side == side {
+			return
+		}
+		if last.From == last.To {
+			l.Owners = l.Owners[:n-1]
+			if n > 1 && l.Owners[n-2].Section == section && l.Owners[n-2].Side == side {
+				l.Owners[n-2].To = len(l.Ops)
+				return
+			}
+		}
+	}
+	l.Owners = append(l.Owners, owner)
 }

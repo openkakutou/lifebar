@@ -261,3 +261,13 @@ func (f *font) layout(text string, b, align int, x, y, scaleX, scaleY float64, d
 	}
 	return dst
 }
+
+// width is Fnt.TextWidth of text in bank b, in glyph pixels (a sprite-bank font
+// measures in bank 0).
+func (f *font) width(text string, b int) int {
+	widths := f.bank(b)
+	if f.spriteBanks {
+		widths = f.banks[0]
+	}
+	return f.measure(text, widths, nil)
+}

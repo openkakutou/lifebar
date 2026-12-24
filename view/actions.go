@@ -38,11 +38,12 @@ func (v *View) addMessages(st *State, tick int) {
 		}
 	}
 	s := v.screen()
-	for layer := range 3 {
+	for layer := FirstLayer; layer <= LastLayer; layer++ {
 		v.beginLayer(layer)
 		for side := range live {
 			ac := &v.lb.Action[side]
 			for slot := range live[side] {
+				v.beginOwner(SectionAction, side)
 				v.addMessage(s, ac, side, slot, &live[side][slot], layer)
 			}
 		}

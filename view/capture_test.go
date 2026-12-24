@@ -39,6 +39,10 @@ type captureCase struct {
 	// Zone is the part of the picture compared, x, y, width, height in pixels of
 	// the 960x720 picture; the first 140 rows when absent.
 	Zone [4]int `json:"zone"`
+	// NoHit leaves the fighters' hit state unknown, as a viewer's sliders do (the
+	// trailing fill then freezes on a drop in life), where the default gives
+	// the dump's move type H as the engine's getHit.
+	NoHit bool `json:"noHit"`
 }
 
 // dumpLine is the part of Ikemen GO's -debugdump line that the lifebar shows.
@@ -47,8 +51,9 @@ type dumpLine struct {
 	Tr int    `json:"tr"`
 	Cb [2]int `json:"cb"`
 	P  []struct {
-		Life int `json:"life"`
-		Pow  int `json:"pow"`
+		Life int    `json:"life"`
+		Pow  int    `json:"pow"`
+		Mt   string `json:"mt"`
 	} `json:"p"`
 }
 
@@ -101,12 +106,19 @@ func writePNG(t *testing.T, path string, img image.Image) {
 // stateAt is the state of the match at the dump's tick t: both fighters of
 // 1000 life at the dump's life, the power cap of 3000, the seconds the timer
 // shows (the ticks left over 60, up).
-func stateAt(d dumpLine) *State {
+func stateAt(d dumpLine, giveHit bool) *State {
 	st := &State{Seconds: (d.Tr + 59) / 60, Round: 1, WinsNeeded: [2]int{1, 1}}
 	for side := range st.Sides {
 		st.Sides[side].Fighters[0] = Fighter{
 			Name: "Kung Fu Man", Life: d.P[side].Life, LifeMax: 1000, Sheet: side,
 			Power: PowerLevel{Value: float64(d.P[side].Pow), Max: DefaultPowerMax},
+		}
+		if giveHit {
+			// getHit is receivedHits != 0 or move type H; the dump has the move type.
+			st.Sides[side].Fighters[0].Hit = HitNot
+			if d.P[side].Mt == "H" {
+				st.Sides[side].Fighters[0].Hit = HitYes
+			}
 		}
 	}
 	return st
@@ -125,10 +137,15 @@ type comboSlide struct {
 	startLife  int
 	started    bool
 	comboCount int
+	// age is the ticks since the hit count changed, that tick being 1.
+	age int
 }
 
 func (c *comboSlide) step(co lifebar.Combo, localWidth, fntScale float64, hits, damage int) {
 	hidden := float64(co.StartX) * 2
+	if c.age > 0 {
+		c.age++
+	}
 	if !c.started {
 		c.x, c.started = hidden, true
 	}
@@ -152,6 +169,9 @@ func (c *comboSlide) step(co lifebar.Combo, localWidth, fntScale float64, hits, 
 	}
 	if hits >= 2 && (c.newCombo || c.hits != hits || c.dmg != damage) {
 		c.rest = co.DisplayTime
+		if c.newCombo || c.hits != hits {
+			c.age = 1
+		}
 		c.hits, c.dmg, c.newCombo = hits, damage, false
 	}
 }
@@ -173,7 +193,8 @@ func (c *comboSlide) stepFrom(d dumpLine, side int, co lifebar.Combo, localWidth
 
 func (c *comboSlide) shown(co lifebar.Combo) Combo {
 	visible := c.started && (c.rest > 0 || c.x != float64(co.StartX)*2)
-	return Combo{Shown: visible, Hits: c.hits, Damage: c.dmg, X: c.x}
+	// The percentage of the damage on 1000 life, as the dump's fighters have.
+	return Combo{Shown: visible, Hits: c.hits, Damage: c.dmg, X: c.x, Percent: float64(c.dmg) / 10, Changed: c.age}
 }
 
 // v012 is the list a painter of v0.12 draws from l: the effect ops and the
@@ -318,7 +339,7 @@ func runCapture(t *testing.T, c captureCase) {
 		var slides [2]comboSlide
 		for tick := 1; tick < c.Tick; tick++ {
 			d := dump[tick]
-			st := stateAt(d)
+			st := stateAt(d, !c.NoHit)
 			st.Faces[0], st.Faces[1] = port, port
 			for side := range slides {
 				slides[side].stepFrom(d, side, v.lb.Combo[side], localWidth, slideScale)

@@ -1494,3 +1494,39 @@ func TestParse_SaysWhetherTheFileHasAnActionSection(t *testing.T) {
 		t.Error("HasAction = true for a file without [Action]")
 	}
 }
+
+const comboSource = "[Info]\nlocalcoord = 320,240\n[Combo]\nteam1.pos = 10,20\nteam1.counter.font = 6,0,0\nteam1.counter10.font = 7,1,0\n" +
+	"team1.text.text = \"HITS!\\n%p%\"\nteam1.text.font = 8,0,0\nteam1.text20.text = \"MANY\"\nteam1.text20.font = 8,2,0\n" +
+	"team1.text20.spr = 5,6\nteam1.text.anim = 9\nformat.decimal.places = 1\nformat.decimal.separator = \",\"\n" +
+	"[Begin Action 9]\n9,0, 0,0, 1\n"
+
+// A combo reads its counterN. and textN. texts (readMultipleFSText), the
+// animation or sprite of its texts, and the decimal format of %p.
+func TestParse_ReadsTheVariantsAndTheFormatOfAComboText(t *testing.T) {
+	co := parseSource(t, comboSource).Combo[0]
+
+	if len(co.CounterVariants) != 1 || co.CounterVariants[0].From != 10 || co.CounterVariants[0].Text.Font.No != 7 || co.CounterVariants[0].Text.Font.Bank != 1 || co.CounterVariants[0].Text.Layout.LayerNo != 2 {
+		t.Errorf("counter variants = %+v, want counter10 in font 7 bank 1 on layer 2", co.CounterVariants)
+	}
+	if len(co.TextVariants) != 1 || co.TextVariants[0].From != 20 || co.TextVariants[0].Text.Text != "MANY" {
+		t.Errorf("text variants = %+v, want text20 MANY", co.TextVariants)
+	}
+	if co.Text.Text != `HITS!\n%p%` {
+		t.Errorf("text = %q, want the \\n and %%p kept as written", co.Text.Text)
+	}
+	if !co.TextAnim.HasAnim || co.TextAnim.Anim != 9 {
+		t.Errorf("text anim = %+v, want anim 9", co.TextAnim)
+	}
+	if len(co.TextAnimVariants) != 1 || co.TextAnimVariants[0].From != 20 || co.TextAnimVariants[0].Element.Sprite != (SpriteRef{Group: 5, Image: 6}) {
+		t.Errorf("text anim variants = %+v, want text20's sprite 5,6", co.TextAnimVariants)
+	}
+	if co.DecimalPlaces != 1 || co.DecimalSeparator != "," {
+		t.Errorf("decimal format = %d %q, want 1 and \",\"", co.DecimalPlaces, co.DecimalSeparator)
+	}
+}
+
+func parseSource(t *testing.T, src string) Lifebar {
+	t.Helper()
+	lb, _ := Parse(src)
+	return lb
+}

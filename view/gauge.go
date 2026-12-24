@@ -80,6 +80,14 @@ func (k gaugeKind) bars(l lifebar.TeamLayout) []lifebar.GaugeBar {
 	return l.Stun
 }
 
+// section is the section of the bars of k.
+func (k gaugeKind) section() Section {
+	if k == guardBars {
+		return SectionGuard
+	}
+	return SectionStun
+}
+
 func (k gaugeKind) reading(s seat) Gauge {
 	if k == guardBars {
 		return s.guard
@@ -99,6 +107,7 @@ func (v *View) addGaugeBars(s lifebar.Screen, fr *frame, side, layer, ticks int,
 			continue
 		}
 		g := &bars[SlotOf(side, k)]
+		v.beginOwner(kind.section(), side)
 		points := gaugeFraction(g, reading)
 		var bar picked
 		bar.atRatio(&g.Bar, points)

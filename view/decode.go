@@ -481,6 +481,10 @@ func (d *decoder) fighter(f *Fighter) {
 			d.int(&f.RedLife)
 		case "redLifeOn":
 			d.bool(&f.RedLifeOn)
+		case "hit":
+			var h int
+			d.int(&h)
+			f.Hit = HitState(h)
 		default:
 			return false
 		}
@@ -565,6 +569,10 @@ func (d *decoder) combo(c *Combo) {
 			d.int(&c.Damage)
 		case "x":
 			d.float(&c.X)
+		case "percent":
+			d.float(&c.Percent)
+		case "changed":
+			d.int(&c.Changed)
 		default:
 			return false
 		}

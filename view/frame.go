@@ -11,6 +11,7 @@ type seat struct {
 	guard, stun     Gauge
 	redLife         int
 	redOn           bool
+	hit             HitState
 }
 
 // member is a character of a Turns side, waiting or fought.
@@ -115,7 +116,7 @@ func (v *View) collect(s *State) {
 			f := &in.Fighters[k]
 			sf.bars[k] = seat{
 				name: f.Name, health: f.Life, lifeMax: f.LifeMax, power: f.Power, sheet: f.Sheet,
-				guard: f.Guard, stun: f.Stun, redLife: f.RedLife, redOn: f.RedLifeOn,
+				guard: f.Guard, stun: f.Stun, redLife: f.RedLife, redOn: f.RedLifeOn, hit: f.Hit,
 			}
 		}
 	}

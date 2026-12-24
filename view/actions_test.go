@@ -586,8 +586,8 @@ func TestLayers_CutTheWholeListInOrder(t *testing.T) {
 	}
 	next := 0
 	for i, span := range l.Layers {
-		if span.From != next || span.To <= span.From || span.Layer < 0 || span.Layer > 2 {
-			t.Errorf("span %d = %+v, want it to start at %d, hold ops and be on layer 0 to 2", i, span, next)
+		if span.From != next || span.To <= span.From || span.Layer < FirstLayer || span.Layer > LastLayer {
+			t.Errorf("span %d = %+v, want it to start at %d, hold ops and be on layer -1 to 2", i, span, next)
 		}
 		if i > 0 && l.Layers[i-1].Layer == span.Layer {
 			t.Errorf("spans %d and %d are neighbours of layer %d", i-1, i, span.Layer)
@@ -644,6 +644,41 @@ func TestMessages_ShowACopyThatCameWhileTheFirstWasHeldAsTheCopyAlone(t *testing
 		for i := range la.Ops {
 			if la.Ops[i] != lb.Ops[i] {
 				t.Fatalf("tick %d: op %d = %+v, want %+v", tick, i, la.Ops[i], lb.Ops[i])
+			}
+		}
+	}
+}
+
+// An element on layer -1 is drawn, and first: Ikemen GO draws the fight screen
+// in four passes, -1 to 2 (system.go:3754-3843).
+func TestLayers_DrawTheElementsOfLayerMinusOneFirst(t *testing.T) {
+	def := "[Info]\nlocalcoord = 320,240\n[Files]\nsff = fight.sff\n[Lifebar]\np1.pos = 8,8\np1.bg0.spr = 11,0\np1.bg0.layerno = -1\np1.front.spr = 12,0\np1.range.x = 0,7\n"
+	fsys := fstest.MapFS{
+		"fight.def": {Data: []byte(def)},
+		"fight.sff": {Data: sheetOf(t, []spec{{11, 20, 10, 1, 2}, {12, 8, 8, 3, 3}})},
+	}
+	v := openFS(t, fsys)
+	var l List
+
+	v.Draw(&l, oneOnOneState([2]int{1000, 1000}), 3)
+
+	if len(l.Layers) < 2 || l.Layers[0].Layer != -1 {
+		t.Fatalf("spans %+v, want layer -1 first", l.Layers)
+	}
+	under := l.Ops[l.Layers[0].From:l.Layers[0].To]
+	var groups []int
+	for _, op := range under {
+		if op.Kind == OpSprite {
+			groups = append(groups, op.Group)
+		}
+	}
+	if len(groups) != 1 || groups[0] != 11 {
+		t.Errorf("layer -1 draws sprites of groups %v, want only 11", groups)
+	}
+	for _, span := range l.Layers[1:] {
+		for _, op := range l.Ops[span.From:span.To] {
+			if op.Kind == OpSprite && op.Group == 11 {
+				t.Errorf("the layer -1 sprite is also in the span %+v", span)
 			}
 		}
 	}

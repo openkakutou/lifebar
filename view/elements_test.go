@@ -122,7 +122,8 @@ func TestAddCombos_PlacesTheCountersWhereTheySlideTo(t *testing.T) {
 		sprite(11, 0, -65, 100, 60, 20), builtIn(0, -65, 93), builtIn(1, -65, 93),
 		sprite(11, 0, 375, 100, 60, 20), builtIn(2, 369, 93),
 	})
-	want := []string{"3", "3 hits 100", "3"}
+	// The text is printed before the counter, which is over it (draw, fightscreen.go:2797-2823).
+	want := []string{"3 hits 100", "3", "3"}
 	for i, s := range want {
 		if v.out.Texts[i] != s {
 			t.Errorf("text %d = %q, want %q", i, v.out.Texts[i], s)

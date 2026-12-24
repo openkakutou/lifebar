@@ -16,7 +16,7 @@ func fullState() State {
 		Seconds: 42, Round: 3, Winner: 1, WinnerNames: []string{"Ken", "Éléonore \"the\" \\ best"},
 		Wins:       [2][]Win{{{Type: WinHyper, Perfect: true}, {Type: WinSuicide}}, {{Type: WinCheese}}},
 		WinsNeeded: [2]int{2, 3},
-		Combos:     [2]Combo{{Shown: true, Hits: 4, Damage: 120, X: -105.5}, {Shown: true, Hits: 9, Damage: 7, X: 3}},
+		Combos:     [2]Combo{{Shown: true, Hits: 4, Damage: 120, X: -105.5, Percent: 12.5, Changed: 7}, {Shown: true, Hits: 9, Damage: 7, X: 3, Percent: 0.7, Changed: 1}},
 		Calls:      [4]Shown{{CallRound, 1}, {CallFight, 2}, {CallKO, 3}, {CallDraw, 4}},
 	}
 	for i := range st.Faces {
@@ -30,7 +30,7 @@ func fullState() State {
 			s.Fighters[k] = Fighter{
 				Name: "F" + string(rune('A'+k)), Life: 100 + k, LifeMax: 1000, Power: PowerLevel{Value: 1500.5 + float64(k), Max: 3000},
 				Sheet: k*2 + side, Guard: Gauge{On: true, Points: 5 + k, Max: 100}, Stun: Gauge{On: true, Points: 6, Max: 200 + k},
-				RedLife: 300 + k, RedLifeOn: true,
+				RedLife: 300 + k, RedLifeOn: true, Hit: HitState(k % 3),
 			}
 			s.Members[k] = Member{Name: "M" + string(rune('a'+k)), Sheet: k * 2}
 		}

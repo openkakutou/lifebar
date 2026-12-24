@@ -3,6 +3,7 @@ package view
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -210,5 +211,63 @@ func TestHasCalls_IsTrueForALifebarThatDrawsItsRoundCalls(t *testing.T) {
 	}
 	if newFixtureView(t).HasCalls() {
 		t.Error("the default lifebar draws none")
+	}
+}
+
+// freezeView is the fixture lifebar with a frozen trailing fill (mid.freeze).
+func freezeView(t *testing.T) *View {
+	t.Helper()
+	fsys := defaultFS(t)
+	def := strings.Replace(string(fsys["fight.def"].Data), "p1.mid.offset = 2,2\n", "p1.mid.offset = 2,2\np1.mid.freeze = 1\n", 1)
+	fsys["fight.def"] = &fstest.MapFile{Data: []byte(def)}
+	return openFS(t, fsys)
+}
+
+// midAt draws a fight in which fighter 1 loses life at tick 1, then keeps it,
+// and says how far the trailing fill is at tick, the hit state being what the host gives
+// (hit, for ticks 1 to 30 included) and HitNot after, or left unknown.
+func midAt(t *testing.T, hit HitState, tick int) float32 {
+	t.Helper()
+	v := freezeView(t)
+	var l List
+	for k := 0; k <= tick; k++ {
+		st := oneOnOneState([2]int{1000, 1000})
+		if k >= 1 {
+			st.Sides[0].Fighters[0].Life = 500
+		}
+		if hit != HitFromLife {
+			st.Sides[0].Fighters[0].Hit = HitNot
+			if k >= 1 && k <= 30 {
+				st.Sides[0].Fighters[0].Hit = hit
+			}
+		}
+		v.Draw(&l, st, k)
+	}
+	return v.fr.meters[0].Mid
+}
+
+// With mid.freeze the trailing fill stays while the fighter is getting hit
+// (getHit, fightscreen.go:558) and 30 ticks after (mid.delay): a host that says
+// the fighter is in its hit reaction until tick 30 keeps it at tick 50, where the
+// life dropping once, as a viewer sets it, has let it go from tick 31.
+func TestDraw_FreezesTheTrailingFillWhileTheHostSaysTheFighterIsHit(t *testing.T) {
+	given := midAt(t, HitYes, 50)
+	inferred := midAt(t, HitFromLife, 50)
+
+	if given != 1 {
+		t.Errorf("trailing fill at tick 50 with the hit given = %v, want 1 (still frozen)", given)
+	}
+	if inferred >= 1 {
+		t.Errorf("trailing fill at tick 50 inferred from the life = %v, want it melting", inferred)
+	}
+	if later := midAt(t, HitYes, 70); later >= 1 {
+		t.Errorf("trailing fill at tick 70 = %v, want it melting 30 ticks after the hit reaction", later)
+	}
+}
+
+// A hit the host denies does not freeze the fill although the life dropped.
+func TestDraw_DoesNotFreezeTheTrailingFillOfAFighterTheHostSaysIsNotHit(t *testing.T) {
+	if got := midAt(t, HitNot, 2); got >= 1 {
+		t.Errorf("trailing fill 1 tick after a drop the host does not call a hit = %v, want it melting", got)
 	}
 }

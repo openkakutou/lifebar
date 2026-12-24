@@ -32,9 +32,21 @@ func (lb *Lifebar) Frame(e Element, ticks int) (air.Frame, bool) {
 // (anim.go:445); otherwise the playback returns to LoopStart once every
 // frame has played. A LoopStart outside the frames is 0 (anim.go:440).
 func animFrame(a air.Animation, ticks int) (air.Frame, bool) {
+	index, _, ok := animElement(a, ticks)
+	if !ok {
+		return air.Frame{}, false
+	}
+	return a.Frames[index], true
+}
+
+// animElement is the index of the frame shown ticks ticks into a playback and
+// how many ticks that frame has been shown (what air.Interpolate takes); a
+// frame that holds for ever, or the last one of a playback with no time, has
+// been shown the ticks past its start.
+func animElement(a air.Animation, ticks int) (index, shown int, ok bool) {
 	last := len(a.Frames) - 1
 	if last < 0 {
-		return air.Frame{}, false
+		return 0, 0, false
 	}
 	holds := a.Frames[last].Time == -1
 	total := playTime(a.Frames)
@@ -46,19 +58,43 @@ func animFrame(a air.Animation, ticks int) (air.Frame, bool) {
 		}
 		loop := playTime(a.Frames[loopStart:])
 		if loop == 0 {
-			return a.Frames[last], true
+			return last, 0, true
 		}
 		start := total - loop
 		t = start + (t-start)%loop
 	}
 	elapsed := 0
-	for _, fr := range a.Frames {
+	for i, fr := range a.Frames {
 		elapsed += max(fr.Time, 0)
 		if fr.Time > 0 && t < elapsed {
-			return fr, true
+			return i, t - (elapsed - fr.Time), true
 		}
 	}
-	return a.Frames[last], true
+	return last, max(t-elapsed, 0), true
+}
+
+// FrameAt is Frame with what the action's Interpolate directives add to it at
+// that tick (air.Interpolate): the sprite moves, scales and blends between one
+// frame and the next. An element that is a sprite, or whose action has none,
+// adds nothing.
+func (lb *Lifebar) FrameAt(e Element, ticks int) (air.Frame, air.Interpolation, bool) {
+	fr, ok := lb.Frame(e, ticks)
+	if !ok {
+		return air.Frame{}, air.Interpolation{}, false
+	}
+	if !e.HasAnim {
+		return fr, air.Interpolation{SrcAlpha: 255}, true
+	}
+	a := lb.Animations[e.Anim]
+	// Most actions interpolate nothing, and computing it allocates.
+	if len(a.InterpolateOffset)+len(a.InterpolateScale)+len(a.InterpolateAngle)+len(a.InterpolateBlend) == 0 {
+		return fr, air.Interpolation{SrcAlpha: 255}, true
+	}
+	index, shown, found := animElement(a, ticks)
+	if !found {
+		return fr, air.Interpolation{SrcAlpha: 255}, true
+	}
+	return fr, air.Interpolate(a, index, shown), true
 }
 
 // playTime is the ticks one pass over frames lasts.

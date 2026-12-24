@@ -51,6 +51,31 @@ type FontFile struct {
 	V1 *fnt.Font
 	// V2 is set for any other extension, with its sprites for a bitmap font.
 	V2 *fnt.FontV2
+	// Engine is the file name of one of the fonts Ikemen GO keeps in its own
+	// font folder (default-3x5.def, default-3x5-bold.def, debug.def) when the
+	// lifebar names it and has no copy: the game finds it, so the file is not
+	// missing, but it is not in the file system either. V1, V2 and SpritePath
+	// are not set.
+	Engine string
+}
+
+// engineFonts are the font definitions of Ikemen GO's own font/ folder.
+var engineFonts = map[string]bool{
+	"default-3x5.def":      true,
+	"default-3x5-bold.def": true,
+	"debug.def":            true,
+}
+
+// engineFontOf is the name of the game's own font a [Files] value names,
+// "" for any other: the base name of the value, compared ignoring case, under
+// font/ or bare.
+func engineFontOf(value string) string {
+	name := strings.ToLower(cleanName(value))
+	name = strings.TrimPrefix(name, "font/")
+	if engineFonts[name] {
+		return name
+	}
+	return ""
 }
 
 // Resources is what LoadFiles found. A path is a slash path inside the
@@ -243,6 +268,11 @@ func (l *fileLoader) animations(key, name string) AnimationFile {
 
 func (l *fileLoader) font(number int, entry Font) (FontFile, bool) {
 	key := fmt.Sprintf("font%d", number)
+	if engine := engineFontOf(entry.File); engine != "" {
+		if _, found := l.search(cleanName(entry.File), "font", l.folders()); !found {
+			return FontFile{Path: "font/" + engine, Height: entry.Height, Engine: engine}, true
+		}
+	}
 	found, data, ok := l.read(key, entry.File, "font", false)
 	if !ok {
 		return FontFile{}, false

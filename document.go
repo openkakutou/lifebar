@@ -14,6 +14,12 @@ type DocumentSection struct {
 	// Line is the 1-based line of the header; 0 marks a section to add.
 	Line    int             `json:"line"`
 	Entries []DocumentEntry `json:"entries"`
+	// Lines are lines of a section to add that are no "key = value": the
+	// frames of an action (`1,0, 0,0, 4`), written as they are after the
+	// entries. ReadDocument leaves it empty (a frame it reads is an entry whose
+	// key is its text up to the first space); a section of the original takes
+	// none.
+	Lines []string `json:"lines,omitempty"`
 }
 
 // DocumentEntry is one key line. A repeated key is one entry per line.

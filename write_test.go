@@ -378,3 +378,35 @@ func TestDocumentEntry_ReadsAfterFromJSONAndLeavesItOutWhenZero(t *testing.T) {
 		t.Errorf("a read entry carries no after: %s", out)
 	}
 }
+
+// An action to add is a section whose frames are lines of their own, not "key =
+// value" ones: Lines are written as they are after its keys, and read back as
+// the frames Ikemen GO reads.
+func TestWrite_AppendsASectionWithItsFreeLines(t *testing.T) {
+	doc := Document{Sections: []DocumentSection{
+		{Name: "Info", Line: 1, Entries: []DocumentEntry{{Key: "localcoord", Value: "320, 240", Line: 2}}},
+		{Name: "Begin Action 7", Entries: []DocumentEntry{}, Lines: []string{"1,0, 0,0, 4", "2,0, 0,0, -1"}},
+	}}
+	got := writeText(t, "[Info]\nlocalcoord = 320, 240\n", doc)
+	want := "[Info]\nlocalcoord = 320, 240\n\n[Begin Action 7]\n1,0, 0,0, 4\n2,0, 0,0, -1\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	lb, _ := Parse(got)
+	if a := lb.Animations[7]; len(a.Frames) != 2 || a.Frames[0].Time != 4 || a.Frames[1].Time != -1 {
+		t.Errorf("action 7 = %+v, want its two frames read back", a)
+	}
+}
+
+func TestWrite_RefusesAFreeLineThatWouldBeAnotherThing(t *testing.T) {
+	for _, line := range []string{"[Round]", "1,0, 0,0, 4\n[Round]", "1,0, 0,0, 4\r"} {
+		doc := Document{Sections: []DocumentSection{{Name: "Begin Action 7", Lines: []string{line}}}}
+		if _, err := Write(nil, doc); err == nil {
+			t.Errorf("line %q accepted, want it refused", line)
+		}
+	}
+	kept := Document{Sections: []DocumentSection{{Name: "Info", Line: 1, Lines: []string{"1,0, 0,0, 4"}}}}
+	if _, err := Write([]byte("[Info]\n"), kept); err == nil {
+		t.Error("free lines on a section of the original accepted, want them refused")
+	}
+}

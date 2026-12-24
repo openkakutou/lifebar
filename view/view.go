@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/openkakutou/character/air"
+
 	"github.com/openkakutou/lifebar"
 	"github.com/openkakutou/sff"
 )
@@ -668,10 +670,11 @@ func (v *View) addSprite(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer
 	if e.Layout.LayerNo != layer {
 		return
 	}
-	fr, ok := v.lb.Frame(*e, ticks)
+	fr, moved, ok := v.lb.FrameAt(*e, ticks)
 	if !ok {
 		return
 	}
+	fr = interpolated(fr, moved)
 	box, ok := v.sheet[spriteID{fr.Group, fr.Image}]
 	if !ok {
 		return
@@ -689,6 +692,23 @@ func (v *View) addSprite(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer
 	v.out.Ops = append(v.out.Ops, op)
 	v.endBlend(blended)
 	v.endTint(tinted)
+}
+
+// interpolated is fr moved by what the action's Interpolate Offset adds: the
+// offset the game holds negates the X of a frame written with the H flip (and the
+// Y of a V flip), so the sum goes back to the written one the same way. Scale,
+// angle and blend are not applied (see decision 008).
+func interpolated(fr air.Frame, moved air.Interpolation) air.Frame {
+	dx, dy := moved.OffsetX, moved.OffsetY
+	if fr.Flip == air.FlipH || fr.Flip == air.FlipHV {
+		dx = -dx
+	}
+	if fr.Flip == air.FlipV || fr.Flip == air.FlipHV {
+		dy = -dy
+	}
+	fr.X += int(math.Round(dx))
+	fr.Y += int(math.Round(dy))
+	return fr
 }
 
 // beginTint adds the op that applies t to what follows, unless t leaves the
@@ -845,6 +865,10 @@ type FontInfo struct {
 	SpriteBanks bool `json:"spriteBanks"`
 	// Glyphs is how many characters bank 0 draws.
 	Glyphs int `json:"glyphs"`
+	// StandIn is true for a font the library draws in place of one of the
+	// game's own (default-3x5.def, default-3x5-bold.def): the cell and the
+	// advance are the game's, the glyphs are not.
+	StandIn bool `json:"standIn"`
 }
 
 // Fonts lists the fonts the view can draw, in order of number. A font that
@@ -857,7 +881,7 @@ func (v *View) Fonts() []FontInfo {
 		}
 		out = append(out, FontInfo{
 			Number: number, Size: f.size, Spacing: f.spacing, Offset: f.offset,
-			Banks: len(f.banks), SpriteBanks: f.spriteBanks, Glyphs: len(f.banks[0]),
+			Banks: len(f.banks), SpriteBanks: f.spriteBanks, Glyphs: len(f.banks[0]), StandIn: f.standIn,
 		})
 	}
 	slices.SortFunc(out, func(a, b FontInfo) int { return a.Number - b.Number })

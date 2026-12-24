@@ -373,3 +373,39 @@ func TestLoadFiles_NamesTheFontFileWhenAV2FontWithoutSpritesFails(t *testing.T) 
 		t.Errorf("name = %q, want the sprite file", got)
 	}
 }
+
+// Ikemen GO finds font/default-3x5.def, default-3x5-bold.def and debug.def in its
+// own folder (LoadFile searches "" and data/ after the lifebar's folders), so a
+// lifebar naming one of them is not missing a file: it is told apart from a
+// font absent from the folder, and no error is reported.
+func TestLoadFiles_AFontTheGameShipsIsNotAMissingFile(t *testing.T) {
+	fsys := fstest.MapFS{"lb/fight.def": {Data: []byte("")}}
+	res, errs := LoadFiles(fsys, "lb/fight.def", Files{Fonts: map[int]Font{
+		1: {File: "font/default-3x5-bold.def"},
+		2: {File: "Default-3x5.def"},
+		3: {File: "font/debug.def"},
+		4: {File: "font/mine.def"},
+	}})
+	if got := onlyError(t, errs); got.Key != "font4" {
+		t.Errorf("error = %+v, want only the font the game does not have", got)
+	}
+	for number, want := range map[int]string{1: "default-3x5-bold.def", 2: "default-3x5.def", 3: "debug.def"} {
+		if got := res.Fonts[number].Engine; got != want {
+			t.Errorf("font%d engine = %q, want %q", number, got, want)
+		}
+	}
+	if _, ok := res.Fonts[4]; ok {
+		t.Error("font4 is loaded, want it left out")
+	}
+}
+
+// A copy of the font in the lifebar's folder is the one the game loads first.
+func TestLoadFiles_AFontCopiedBesideTheLifebarWinsOverTheGamesOwn(t *testing.T) {
+	fsys := fstest.MapFS{
+		"lb/font/default-3x5.def": {Data: []byte("[FNT v2]\nfntversion = 2,00\n[Def]\nType = truetype\nSize = 0,8\nFile = x.ttf\n")},
+	}
+	res, errs := LoadFiles(fsys, "lb/fight.def", Files{Fonts: map[int]Font{1: {File: "font/default-3x5.def"}}})
+	if res.Fonts[1].Engine != "" || res.Fonts[1].V2 == nil {
+		t.Errorf("font1 = %+v (errors %+v), want the copy beside the lifebar", res.Fonts[1], errs)
+	}
+}

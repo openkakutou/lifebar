@@ -524,3 +524,30 @@ func TestFade_OutGrowsAndAnActionReplacesTheColour(t *testing.T) {
 		}
 	}
 }
+
+// An action that interpolates its offset moves the sprite from one frame's
+// offset to the next one's over the first frame's time: the default lifebar's
+// FIGHT! (action 520) flies in from (-640,-640) this way (Animation.
+// UpdateInterpolation, anim.go:855).
+func TestAddElement_FollowsTheInterpolationOfAnAction(t *testing.T) {
+	v := fullView(t)
+	lb, _ := lifebar.Parse("[Begin Action 9]\n1,0, -40,-20, 10\nInterpolate Offset\n1,0, 0,0, 10\n")
+	v.lb.Animations[9] = lb.Animations[9]
+	if got := v.lb.Animations[9].InterpolateOffset; len(got) != 1 || got[0] != 1 {
+		t.Fatalf("interpolate offset read as %v, want [1]", got)
+	}
+	e := lifebar.Element{HasAnim: true, Anim: 9, Layout: lifebar.Layout{Facing: 1, VFacing: 1, Scale: [2]float32{1, 1}}}
+	xAt := func(ticks int) float32 {
+		v.out = &List{}
+		v.addElement(v.screen(), &e, [2]int{100, 100}, e.Layout.LayerNo, ticks)
+		if len(v.out.Ops) != 1 {
+			t.Fatalf("tick %d: %d ops, want 1", ticks, len(v.out.Ops))
+		}
+		return v.out.Ops[0].X
+	}
+	start, middle, last := xAt(0), xAt(5), xAt(10)
+	// From -40 at tick 0 to 0 at tick 10: 20 units in at tick 5.
+	if middle-start != 20 || last-start != 40 {
+		t.Errorf("x at ticks 0, 5, 10 = %v, %v, %v; want it to move 20 then 20 more", start, middle, last)
+	}
+}

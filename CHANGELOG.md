@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-24
+
+### Added
+
+- An animated sprite follows the `Interpolate Offset` lines of its action (character v0.42.0, `air.Interpolate`): the default lifebar's FIGHT! (action 520) flies in from (-640,-640) in Ikemen GO and now moves in the view too (`Lifebar.FrameAt`). The scale, angle and blend interpolations are computed by the library but not drawn yet (an op has no angle or per-frame scale).
+- `DocumentSection.Lines`: lines of a section to add that are no `key = value`, written as they are after its keys, so a host can add an action (`[Begin Action 9]` and its frames `3,0, 0,0, 20`). A line break, a header-looking line, or lines on a section of the original are refused; the frames read back as the action Ikemen GO reads.
+- A lifebar that names one of the fonts Ikemen GO keeps in its own font folder (`font/default-3x5.def`, `default-3x5-bold.def`, `debug.def`) and has no copy is no longer told its font is missing: the game finds it (`LoadFile` searches the engine's folders after the lifebar's). `FontFile.Engine` says which. The view draws `default-3x5.def` and `default-3x5-bold.def` with a font of the library's own of the same cell (3x5, spacing 1,1; 5x8, spacing -1,0, offset -1,0), flagged `standIn` in `FontInfo` / `viewFonts`: the two fonts of the game carry a Creative Commons Attribution 3.0 notice in their `.def` and none on their sprite files, so they are not shipped; `debug.def` is TrueType (Open Sans) and draws nothing, like any TrueType font. A copy beside the lifebar still wins.
+
 ## [0.23.0] - 2026-12-24
 
 ### Added

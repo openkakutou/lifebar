@@ -31,6 +31,9 @@ type font struct {
 	// sprite): a bank it lacks has no glyph, and a text is aligned by its
 	// widths in bank 0.
 	spriteBanks bool
+	// standIn is a font of the library's own that draws for one of the game's
+	// (see standin.go).
+	standIn bool
 }
 
 // placed is one glyph to draw: its top-left corner, before scaling the
@@ -47,6 +50,9 @@ func point(p fnt.Point) [2]int { return [2]int{p.X, p.Y} }
 // draw (a TrueType font, or a bitmap font without palette bank). fsys gives
 // the sprite file of a v2 font, found by lifebar.LoadFiles.
 func loadFont(file lifebar.FontFile, fsys fs.FS) *font {
+	if file.Engine != "" {
+		return standIn(file.Engine)
+	}
 	if file.V1 != nil {
 		return fontV1(file.V1)
 	}

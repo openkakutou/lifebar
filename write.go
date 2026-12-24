@@ -67,8 +67,14 @@ func (p *plan) reconcile(sections []iniSection, doc Document) error {
 	previous := -1
 	for _, want := range doc.Sections {
 		if want.Line == 0 {
+			if err := checkFreeLines(want); err != nil {
+				return err
+			}
 			p.appended = append(p.appended, want)
 			continue
+		}
+		if len(want.Lines) > 0 {
+			return fmt.Errorf("section %q: free lines are only written for a section to add", want.Name)
 		}
 		i := slices.IndexFunc(sections, func(s iniSection) bool { return s.line == want.Line })
 		if i < 0 || !sameText(sections[i].inner, want.Name) {
@@ -163,6 +169,9 @@ func (p plan) render(ending string) string {
 		for _, e := range s.Entries {
 			out = append(out, entryText(e)+ending)
 		}
+		for _, line := range s.Lines {
+			out = append(out, line+ending)
+		}
 	}
 	return strings.Join(out, "")
 }
@@ -246,7 +255,24 @@ func checkReadBack(want, got Document) error {
 	return nil
 }
 
+// checkFreeLines refuses a free line that would not stay one line of the
+// section: a line break, or a header.
+func checkFreeLines(s DocumentSection) error {
+	for _, line := range s.Lines {
+		if strings.ContainsAny(line, "\r\n") || strings.HasPrefix(strings.TrimSpace(line), "[") {
+			return fmt.Errorf("section %q: the line %q cannot be written as a line of the section", s.Name, line)
+		}
+	}
+	return nil
+}
+
 func checkEntriesReadBack(want, got DocumentSection) error {
+	// A free line reads back as a key line: its text up to the first space.
+	for _, line := range want.Lines {
+		if key, value, ok := keyLine(line); ok {
+			want.Entries = append(slices.Clone(want.Entries), DocumentEntry{Key: key, Value: value})
+		}
+	}
 	for i, w := range want.Entries {
 		if i >= len(got.Entries) || !sameText(w.Key, got.Entries[i].Key) || !sameText(w.Value, got.Entries[i].Value) {
 			return fmt.Errorf("section %q key %q would not read back as written", want.Name, w.Key)

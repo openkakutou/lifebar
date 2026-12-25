@@ -308,15 +308,27 @@ func (v *View) addCalls(st *State) {
 	}
 }
 
-// addAnnouncement adds an announcement: its layers, its element and its text,
-// then its top layer.
+// addAnnouncement adds an announcement: its layers, its picture or text, then
+// its top layer.
 func (v *View) addAnnouncement(a *lifebar.Announcement, elapsed, roundNo int, names []string) {
 	v.addLayers(a.Bg, elapsed)
-	v.addCallElement(&a.Element, elapsed)
-	if a.Text.Text != "" {
-		v.addCallText(&a.Text, callText(a.Text.Text, roundNo, names), elapsed)
-	}
+	v.addCallBody(a, callText(a.Text.Text, roundNo, names), elapsed)
 	v.addCallElement(&a.Top, elapsed)
+}
+
+// addCallBody adds the picture of a call or, when it has none, text in its
+// font, for the call's displaytime (AnimTextSnd.Draw, common.go:1677-1701).
+func (v *View) addCallBody(a *lifebar.Announcement, text string, elapsed int) {
+	if a.DisplayTime > 0 && elapsed >= a.DisplayTime {
+		return
+	}
+	if drawableElement(&a.Element) {
+		v.addCallElement(&a.Element, elapsed)
+		return
+	}
+	if text != "" && a.Text.Font.No >= 0 {
+		v.addCallText(&a.Text, text, elapsed)
+	}
 }
 
 // addLayers adds the layers of a call, in order.
@@ -373,16 +385,14 @@ func (v *View) addRoundCall(st *State, elapsed int) {
 	if ref == &r.RoundSingle || ref == &r.RoundFinal {
 		v.addLayers(ref.Bg, elapsed)
 	}
-	v.addCallElement(&r.RoundDefault.Element, elapsed)
+	text := ""
 	if ref == nil || ref.Text.Text == "" {
-		v.addCallText(&r.RoundDefault.Text, callText(r.RoundDefault.Text.Text, st.Round, nil), elapsed)
+		text = callText(r.RoundDefault.Text.Text, st.Round, nil)
 	}
+	v.addCallBody(&r.RoundDefault, text, elapsed)
 	top := &r.RoundDefault.Top
 	if ref != nil {
-		v.addCallElement(&ref.Element, elapsed)
-		if ref.Text.Text != "" {
-			v.addCallText(&ref.Text, callText(ref.Text.Text, st.Round, nil), elapsed)
-		}
+		v.addCallBody(ref, callText(ref.Text.Text, st.Round, nil), elapsed)
 		if (ref == &r.RoundSingle || ref == &r.RoundFinal) && drawableElement(&ref.Top) {
 			top = &ref.Top
 		}
@@ -445,9 +455,10 @@ func singleRound(st *State) bool {
 // drawableElement reports an element with a sprite or an action.
 func drawableElement(e *lifebar.Element) bool { return e.HasAnim || e.HasSprite }
 
-// drawable reports a call with something to show.
+// drawable reports a call with something to show: a picture, or a text and its
+// font (AnimTextSnd.HasDrawable, common.go:1708).
 func drawable(c *lifebar.Announcement) bool {
-	return c.Element.HasAnim || c.Element.HasSprite || c.Text.Text != ""
+	return drawableElement(&c.Element) || (c.Text.Text != "" && c.Text.Font.No >= 0)
 }
 
 // callText is a call's text, %i standing for the round number and each %s

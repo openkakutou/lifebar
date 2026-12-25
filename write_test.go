@@ -76,6 +76,20 @@ func TestWrite_KeepsEveryFixtureByteIdenticalAndReadingTheSame(t *testing.T) {
 	}
 }
 
+// An edit elsewhere leaves the lines of the actions alone: the Interpolate
+// lines, their spelling and the frames' scale and angle.
+func TestWrite_KeepsTheLinesOfTheActionsWhenAKeyChanges(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "interpolated-actions.def"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(data)
+	doc := ReadDocument(src)
+	entryNamed(t, doc, "Info", "localcoord").Value = "640,480"
+
+	checkWritten(t, src, doc, strings.Replace(src, "1280,720", "640,480", 1))
+}
+
 func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
 	data, err := json.Marshal(v)

@@ -4,6 +4,8 @@ OpenKakutou `lifebar` is a read/write Go library for MUGEN/Ikemen GO lifebar fil
 
 Part of [OpenKakutou](https://github.com/openkakutou). Early stage: see `.vibe/backlog/` for the planned work.
 
+How to paint what the library composes: [docs/draw-list.md](docs/draw-list.md).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

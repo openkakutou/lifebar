@@ -143,15 +143,50 @@ func TestAddCombos_DrawsNothingWithoutACombo(t *testing.T) {
 }
 
 // The first tick of the intro shows the round call at the [Round] pos 160,100:
-// sprite 12,0 (80x30), then its text centered, "Round %i" as "Round 1", 42 px
-// wide in the built-in font, so from 139 and 7 above the pos.
-func TestAddCalls_ShowsTheRoundCallWithItsText(t *testing.T) {
+// sprite 12,0 (80x30) alone, a call that has a picture not printing its text
+// (AnimTextSnd.Draw, common.go:1682-1686).
+func TestAddCalls_ShowsThePictureOfTheRoundCallAndNotItsText(t *testing.T) {
 	v := fullView(t)
-	st := &State{Round: 1, Calls: [4]Shown{{Call: CallRound}}}
-	v.addCalls(st)
-	equalOps(t, v.out.Ops, []Op{sprite(12, 0, 160, 100, 80, 30), builtIn(0, 139, 93)})
+	v.addCalls(&State{Round: 1, Calls: [4]Shown{{Call: CallRound}}})
+	equalOps(t, v.out.Ops, []Op{sprite(12, 0, 160, 100, 80, 30)})
+}
+
+// Without a picture the call prints its text centered, "Round %i" as "Round 1",
+// 42 px wide in the built-in font, so from 139 and 7 above the pos.
+func TestAddCalls_ShowsTheTextOfARoundCallWithoutAPicture(t *testing.T) {
+	v := fullView(t)
+	v.lb.Round.RoundDefault.Element = lifebar.Element{}
+	v.addCalls(&State{Round: 1, Calls: [4]Shown{{Call: CallRound}}})
+	equalOps(t, v.out.Ops, []Op{builtIn(0, 139, 93)})
 	if len(v.out.Texts) != 1 || v.out.Texts[0] != "Round 1" {
 		t.Errorf("texts = %q, want [Round 1]", v.out.Texts)
+	}
+}
+
+// Infinite Dream writes round.default.text and round.default.font = -1: Ikemen
+// GO prints nothing (common.go:1689), so neither does the call.
+func TestAddCalls_ATextWithoutAFontIsNotPrinted(t *testing.T) {
+	v := fullView(t)
+	v.lb.Round.RoundDefault.Element = lifebar.Element{}
+	v.lb.Round.RoundDefault.Text.Font.No = -1
+	v.addCalls(&State{Round: 1, Calls: [4]Shown{{Call: CallRound}}})
+	equalOps(t, v.out.Ops, nil)
+	if v.HasCalls() {
+		t.Error("a round call that can print nothing counts as a call")
+	}
+}
+
+// A call leaves after its displaytime even when another one goes on (the
+// default call under the round's own): the 30 ticks of the full lifebar's are
+// the elapsed ticks 0 to 29 (AnimTextSnd.Draw, common.go:1678).
+func TestAddCalls_ACallIsDrawnForItsDisplayTime(t *testing.T) {
+	v := fullView(t)
+	for elapsed, want := range map[int]int{0: 1, 29: 1, 30: 0} {
+		*v.out = List{}
+		v.addCalls(&State{Round: 1, Calls: [4]Shown{{Call: CallRound, Elapsed: elapsed}}})
+		if got := len(ofKind(v.out.Ops, OpSprite)); got != want {
+			t.Errorf("elapsed %d: %d sprites, want %d", elapsed, got, want)
+		}
 	}
 }
 
@@ -216,22 +251,23 @@ func TestAddCalls_TheTextAndTheTopOfTheCallOverTheDefaultReplaceThem(t *testing.
 	v := fullView(t)
 	r := &v.lb.Round
 	r.RoundDefault.Top = solidAt(5, [2]float32{})
+	r.RoundDefault.Element = lifebar.Element{}
 	written := func(text string) lifebar.Text {
 		t := r.RoundDefault.Text
 		t.Text = text
 		return t
 	}
 	r.RoundSingle = lifebar.Announcement{Text: written("Get Ready"), Top: solidAt(6, [2]float32{})}
-	r.Round[1] = lifebar.Announcement{Element: solidAt(7, [2]float32{}), Text: written("Number %i")}
+	r.Round[1] = lifebar.Announcement{Text: written("Number %i")}
 	for _, c := range []struct {
 		name   string
 		st     State
 		groups []int
 		texts  []string
 	}{
-		{"single", State{Round: 1, WinsNeeded: [2]int{1, 1}}, []int{12, 6}, []string{"Get Ready"}},
-		{"numbered", State{Round: 2, WinsNeeded: [2]int{3, 3}}, []int{12, 7, 5}, []string{"Number 2"}},
-		{"default", State{Round: 3, WinsNeeded: [2]int{3, 3}}, []int{12, 5}, []string{"Round 3"}},
+		{"single", State{Round: 1, WinsNeeded: [2]int{1, 1}}, []int{6}, []string{"Get Ready"}},
+		{"numbered", State{Round: 2, WinsNeeded: [2]int{3, 3}}, []int{5}, []string{"Number 2"}},
+		{"default", State{Round: 3, WinsNeeded: [2]int{3, 3}}, []int{5}, []string{"Round 3"}},
 	} {
 		*v.out = List{}
 		c.st.Calls[0] = Shown{Call: CallRound}

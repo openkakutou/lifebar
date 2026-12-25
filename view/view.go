@@ -17,8 +17,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/openkakutou/character/air"
-
 	"github.com/openkakutou/lifebar"
 	"github.com/openkakutou/sff"
 )
@@ -90,6 +88,10 @@ type Op struct {
 	// its box move by ShearTop along x, the bottom ones by ShearBottom. Both 0
 	// is the box as it is.
 	ShearTop, ShearBottom float32
+	// Turn moves each corner x, y of a sprite's box to a*x+c*y+e, b*x+d*y+f,
+	// its fields being a, b, c, d, e, f (a canvas's transform): the sprite
+	// turned by the angle of its frame. All 0 is a sprite that is not turned.
+	Turn [6]float32
 	// Effect is the index in List.Tints of an OpTint's effect.
 	Effect int
 	// Blend is an OpBlend's blend.
@@ -670,20 +672,22 @@ func (v *View) addSprite(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer
 	if e.Layout.LayerNo != layer {
 		return
 	}
-	fr, moved, ok := v.lb.FrameAt(*e, ticks)
+	pose, ok := v.lb.PoseAt(*e, ticks)
 	if !ok {
 		return
 	}
-	fr = interpolated(fr, moved)
-	box, ok := v.sheet[spriteID{fr.Group, fr.Image}]
+	box, ok := v.sheet[spriteID{pose.Group, pose.Image}]
 	if !ok {
 		return
 	}
-	p := s.Place(*e, fr, box, pos)
-	op := Op{Kind: kind, Group: fr.Group, Image: fr.Image, X: float32(p.X), Y: float32(p.Y), W: float32(p.W), H: float32(p.H), FlipX: p.FlipX}
+	p := s.PlacePose(*e, pose, box, pos)
+	op := Op{Kind: kind, Group: pose.Group, Image: pose.Image, X: float32(p.X), Y: float32(p.Y), W: float32(p.W), H: float32(p.H), FlipX: p.FlipX}
 	top, bottom := s.Shear(e.Layout, box.Axis[1], p)
 	op.ShearTop, op.ShearBottom = float32(top), float32(bottom)
-	blend := lifebar.ParseBlend(string(fr.Blend))
+	if pose.Angle != 0 {
+		op.turn(p, float64(pose.Angle), top, bottom)
+	}
+	blend := pose.Blend
 	if forced != nil {
 		blend = *forced
 	}
@@ -692,23 +696,6 @@ func (v *View) addSprite(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer
 	v.out.Ops = append(v.out.Ops, op)
 	v.endBlend(blended)
 	v.endTint(tinted)
-}
-
-// interpolated is fr moved by what the action's Interpolate Offset adds: the
-// offset the game holds negates the X of a frame written with the H flip (and the
-// Y of a V flip), so the sum goes back to the written one the same way. Scale,
-// angle and blend are not applied (see decision 008).
-func interpolated(fr air.Frame, moved air.Interpolation) air.Frame {
-	dx, dy := moved.OffsetX, moved.OffsetY
-	if fr.Flip == air.FlipH || fr.Flip == air.FlipHV {
-		dx = -dx
-	}
-	if fr.Flip == air.FlipV || fr.Flip == air.FlipHV {
-		dy = -dy
-	}
-	fr.X += int(math.Round(dx))
-	fr.Y += int(math.Round(dy))
-	return fr
 }
 
 // beginTint adds the op that applies t to what follows, unless t leaves the

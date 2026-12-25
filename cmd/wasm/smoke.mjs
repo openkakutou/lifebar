@@ -118,7 +118,7 @@ const placeRequest = {
 };
 const placed = lifebarApi.place(JSON.stringify([placeRequest]));
 assert(placed.error === null, `place: nominal reports no error (got: ${placed.error})`);
-assertEqual(JSON.parse(placed.placements), [{ x: 54.5, y: 0, w: 10, h: 4, flipX: false, flipY: false }], "place: placement");
+assertEqual(JSON.parse(placed.placements), [{ x: 54.5, y: 0, w: 10, h: 4, flipX: false, flipY: false, anchorX: 56, anchorY: 2.5 }], "place: placement");
 assertError(lifebarApi.place("not json"), "placements", "place: malformed JSON");
 assertError(lifebarApi.place(), "placements", "place: missing argument");
 
@@ -309,6 +309,22 @@ assertEqual(
 	"composeView: before its first step the palfx adds no tint op, the slant stays",
 );
 lifebarApi.closeView(effects.view);
+
+// The frame of an action has a blend, a scale and an angle, moving to the next frame's: halfway of
+// AS0D256, 1,1,0 to AS256D0, 3,3,180 is an add of 127 and 127 around the sprite at twice its size, turned by
+// a quarter around its axis (0,0 of tiny.sff, at 8,8), whose op ends with the slant (0) and the turn.
+const turnedDef = new TextEncoder().encode(
+	"[Info]\nlocalcoord = 320,240\n[Files]\nsff = tiny.sff\n[Lifebar]\np1.pos = 8,8\np1.bg0.anim = 1\n" +
+		"[Begin Action 1]\n9000,0, 0,0, 10, , AS0D256, 1,1, 0\nInterpolate Blend\nInterpolate Scale\nInterpolate Angle\n9000,0, 0,0, 10, , AS256D0, 3,3, 180\n",
+);
+const turned = lifebarApi.openView("lb/fight.def", { "lb/fight.def": turnedDef, "lb/tiny.sff": sffBytes });
+const turnedOps = JSON.parse(lifebarApi.composeView(turned.view, state, 5).list).ops.slice(0, 3);
+assertEqual(
+	turnedOps.map((op) => op.map((n) => Math.round(n * 1000) / 1000 + 0)),
+	[[8, 1, 127, 127], [0, 9000, 0, 8, 8, 50, 50, 0, 0, 0, 0, -1, 1, 0, 0, 16], [9]],
+	"composeView: a frame halfway to the next is blended, scaled and turned",
+);
+lifebarApi.closeView(turned.view);
 
 // A message of the [Action] section slides in from twice start.x and halves its way each tick: a sprite
 // message of team 1 at 100,50 is at 100-40 = 60 at its first tick and 100-5 = 95 at the fourth (the

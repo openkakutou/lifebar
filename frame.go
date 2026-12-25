@@ -73,30 +73,6 @@ func animElement(a air.Animation, ticks int) (index, shown int, ok bool) {
 	return last, max(t-elapsed, 0), true
 }
 
-// FrameAt is Frame with what the action's Interpolate directives add to it at
-// that tick (air.Interpolate): the sprite moves, scales and blends between one
-// frame and the next. An element that is a sprite, or whose action has none,
-// adds nothing.
-func (lb *Lifebar) FrameAt(e Element, ticks int) (air.Frame, air.Interpolation, bool) {
-	fr, ok := lb.Frame(e, ticks)
-	if !ok {
-		return air.Frame{}, air.Interpolation{}, false
-	}
-	if !e.HasAnim {
-		return fr, air.Interpolation{SrcAlpha: 255}, true
-	}
-	a := lb.Animations[e.Anim]
-	// Most actions interpolate nothing, and computing it allocates.
-	if len(a.InterpolateOffset)+len(a.InterpolateScale)+len(a.InterpolateAngle)+len(a.InterpolateBlend) == 0 {
-		return fr, air.Interpolation{SrcAlpha: 255}, true
-	}
-	index, shown, found := animElement(a, ticks)
-	if !found {
-		return fr, air.Interpolation{SrcAlpha: 255}, true
-	}
-	return fr, air.Interpolate(a, index, shown), true
-}
-
 // playTime is the ticks one pass over frames lasts.
 func playTime(frames []air.Frame) int {
 	total := 0

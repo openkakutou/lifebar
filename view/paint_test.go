@@ -80,29 +80,42 @@ func (p *painter) paint(l *List) {
 // by the edge it lies under or to the right of.
 const tieBias = 1e-6
 
-// quad draws b into the op's box, slanted by its shear, sampling the nearest
-// texel at the centre of each pixel, as a GL quad does. effects says whether
-// the tint and the blend apply.
+// quad draws b into the op's box, slanted by its shear and moved by its turn,
+// sampling the nearest texel at the centre of each pixel, as a GL quad does.
+// effects says whether the tint and the blend apply.
 func (p *painter) quad(op *Op, b *bitmap, effects bool) {
 	if b == nil || op.W <= 0 || op.H <= 0 {
 		return
 	}
 	s := float64(p.scale)
-	x0 := min(float64(op.X)+float64(op.ShearTop), float64(op.X)+float64(op.ShearBottom))
-	x1 := max(float64(op.X+op.W)+float64(op.ShearTop), float64(op.X+op.W)+float64(op.ShearBottom))
-	for py := max(int(math.Floor(float64(op.Y)*s)), 0); py < min(int(math.Ceil(float64(op.Y+op.H)*s)), p.img.Rect.Dy()); py++ {
-		cy := (float64(py) + 0.5 - tieBias) / s
-		v := (cy - float64(op.Y)) / float64(op.H)
-		if v < 0 || v >= 1 {
-			continue
+	turn := [6]float64{1, 0, 0, 1, 0, 0}
+	if op.Turned() {
+		for i, v := range op.Turn {
+			turn[i] = float64(v)
 		}
-		shift := float64(op.ShearTop) + (float64(op.ShearBottom)-float64(op.ShearTop))*v
+	}
+	x, y, w, h := float64(op.X), float64(op.Y), float64(op.W), float64(op.H)
+	top, bottom := float64(op.ShearTop), float64(op.ShearBottom)
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, c := range [4][2]float64{{x + top, y}, {x + w + top, y}, {x + bottom, y + h}, {x + w + bottom, y + h}} {
+		cx, cy := turn[0]*c[0]+turn[2]*c[1]+turn[4], turn[1]*c[0]+turn[3]*c[1]+turn[5]
+		x0, y0, x1, y1 = min(x0, cx), min(y0, cy), max(x1, cx), max(y1, cy)
+	}
+	det := turn[0]*turn[3] - turn[1]*turn[2]
+	for py := max(int(math.Floor(y0*s)), 0); py < min(int(math.Ceil(y1*s)), p.img.Rect.Dy()); py++ {
 		for px := max(int(math.Floor(x0*s)), 0); px < min(int(math.Ceil(x1*s)), p.img.Rect.Dx()); px++ {
 			if p.inClip && !(image.Point{px, py}.In(p.clip)) {
 				continue
 			}
-			cx := (float64(px) + 0.5 - tieBias) / s
-			u := (cx - float64(op.X) - shift) / float64(op.W)
+			// The point of the slanted box that the turn brings to the pixel's centre.
+			dx := (float64(px)+0.5-tieBias)/s - turn[4]
+			dy := (float64(py)+0.5-tieBias)/s - turn[5]
+			cx, cy := (turn[3]*dx-turn[2]*dy)/det, (turn[0]*dy-turn[1]*dx)/det
+			v := (cy - y) / h
+			if v < 0 || v >= 1 {
+				continue
+			}
+			u := (cx - x - top - (bottom-top)*v) / w
 			if u < 0 || u >= 1 {
 				continue
 			}

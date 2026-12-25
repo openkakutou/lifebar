@@ -70,6 +70,22 @@ func TestAppendJSON_WritesTheSlantAfterTheFieldsOfAV012Op(t *testing.T) {
 	}
 }
 
+// A turn is six more numbers after the slant, which is then written even when
+// it is 0: a painter that reads the slant at its place draws the upright box.
+func TestAppendJSON_WritesTheTurnAfterTheSlant(t *testing.T) {
+	l := List{Ops: []Op{
+		{Kind: OpSprite, Group: 1, Image: 2, X: 8, Y: 8, W: 132, H: 12, Turn: [6]float32{0, -1, 1, 0, 2.5, 100}},
+		{Kind: OpShift, Group: 1, Image: 2, X: 8, Y: 8, W: 132, H: 12, FlipX: true, Turn: [6]float32{-1, 0, 0, -1, 20, 30}},
+	}}
+
+	got := string(l.AppendJSON(nil))
+
+	want := `{"ops":[[0,1,2,8,8,132,12,0,0,0,0,-1,1,0,2.5,100],[10,1,2,8,8,132,12,1,0,0,-1,0,0,-1,20,30]],"texts":[]}`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
 // An effect is a state op the v0.12 painters do not know and skip: the tint
 // as hue, invert, gray, add r g b, mul r g b; the blend as type, source
 // alpha, destination alpha; each lifted by its own op.

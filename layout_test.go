@@ -126,7 +126,7 @@ func TestPlace_UsesAxisOffsetAndFrameShift(t *testing.T) {
 	s := view320([2]int{640, 480}) // scale 0.5
 	got := s.Place(e, air.Frame{X: 2, Y: 1}, spriteBox, [2]int{100, 0})
 	// x = (100+10)*0.5 + 0.5*2 - 3*0.5 = 54.5; y = 4*0.5 + 0.5*1 - 5*0.5 = 0.
-	want := Placement{Rect: Rect{54.5, 0, 10, 4}}
+	want := Placement{Rect: Rect{54.5, 0, 10, 4}, AnchorX: 56, AnchorY: 2.5}
 	if got != want {
 		t.Errorf("right-facing = %+v, want %+v", got, want)
 	}
@@ -138,7 +138,7 @@ func TestPlace_MirroredElementMirrorsTheFrameOffsetAndShiftsByOneUnit(t *testing
 	got := s.Place(e, air.Frame{X: 2, Y: 1}, spriteBox, [2]int{100, 0})
 	// anchor = (100+1+10)*0.5 - 0.5*2 = 54.5 (common.go:1462 adds the unit);
 	// the axis sits at the far side: 54.5 - (20-3)*0.5 = 46.
-	want := Placement{Rect: Rect{46, 0, 10, 4}, FlipX: true}
+	want := Placement{Rect: Rect{46, 0, 10, 4}, FlipX: true, AnchorX: 54.5, AnchorY: 2.5}
 	if got != want {
 		t.Errorf("mirrored = %+v, want %+v", got, want)
 	}
@@ -147,19 +147,21 @@ func TestPlace_MirroredElementMirrorsTheFrameOffsetAndShiftsByOneUnit(t *testing
 func TestPlace_FlippedFrameOnAMirroredElementIsUnmirrored(t *testing.T) {
 	e := Element{Layout: Layout{Offset: [2]float32{10, 4}, Facing: -1, VFacing: 1, Scale: [2]float32{1, 1}}}
 	got := view320([2]int{320, 240}).Place(e, air.Frame{X: 2, Flip: air.FlipH}, spriteBox, [2]int{})
-	// sign = -1 * -1 = +1: anchor = (0+1+10) + 2 = 13, left = 13 - 3 = 10.
-	if got.FlipX || got.X != 10 {
-		t.Errorf("got %+v, want unmirrored at x 10", got)
+	// sign = -1 * -1 = +1, and the frame's X is held as -2 (anim.go:80):
+	// anchor = (0+1+10) - 2 = 9, left = 9 - 3 = 6.
+	if got.FlipX || got.X != 6 {
+		t.Errorf("got %+v, want unmirrored at x 6", got)
 	}
 }
 
-func TestPlace_FlippedFrameMirrorsItsOffset(t *testing.T) {
+func TestPlace_FlippedFrameKeepsTheOffsetItWrites(t *testing.T) {
 	e := Element{Layout: Layout{Facing: 1, VFacing: 1, Scale: [2]float32{1, 1}}}
 	got := view320([2]int{320, 240}).Place(e, air.Frame{X: 2, Flip: air.FlipH}, spriteBox, [2]int{100, 0})
-	// signed factor -1: anchor = 100 - 2 = 98, left = 98 - (20-3) = 81
-	// (anim.go:1091-1092 multiplies the offset by the flipped scale).
-	if !got.FlipX || got.X != 81 {
-		t.Errorf("got %+v, want mirrored at x 81", got)
+	// The H flip negates the X read (anim.go:80) and the flipped scale of -1
+	// negates it back (anim.go:1091-1092): anchor = 100 + 2 = 102, left = 102 -
+	// (20-3) = 85.
+	if !got.FlipX || got.X != 85 {
+		t.Errorf("got %+v, want mirrored at x 85", got)
 	}
 }
 
@@ -247,7 +249,7 @@ func TestPlace_ScalesByThePixelsPerGameUnit(t *testing.T) {
 	s := lb.Screen([2]int{320, 240}, [2]int{640, 480})
 	got := s.Place(e, air.Frame{X: 2, Y: 1}, spriteBox, [2]int{100, 0})
 	// x = (100+10+2-3)*2 = 218; y = (4+1-5)*2 = 0; w = 20*2; h = 8*2.
-	if got != (Placement{Rect: Rect{218, 0, 40, 16}}) {
+	if got != (Placement{Rect: Rect{218, 0, 40, 16}, AnchorX: 224, AnchorY: 10}) {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -263,7 +265,7 @@ func TestPlace_ShiftsYByTheGameHeightBeyond240(t *testing.T) {
 	e := Element{Layout: Layout{Offset: [2]float32{10, 4}, Facing: 1, VFacing: 1, Scale: [2]float32{1, 1}}}
 	got := tall().Place(e, air.Frame{X: 2, Y: 1}, spriteBox, [2]int{100, 0})
 	// x = 100+10+2-3 = 109; y = (0 + 60) + 4 + 1 - 5 = 60 (common.go:1472).
-	if got != (Placement{Rect: Rect{109, 60, 20, 8}}) {
+	if got != (Placement{Rect: Rect{109, 60, 20, 8}, AnchorX: 112, AnchorY: 65}) {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -281,9 +283,9 @@ func TestClips_CentersAYRangedBarOnATallerGame(t *testing.T) {
 func TestPlace_VerticallyFlippedFrameMirrorsOnlyY(t *testing.T) {
 	e := Element{Layout: Layout{Facing: 1, VFacing: 1, Scale: [2]float32{1, 1}}}
 	got := view320([2]int{320, 240}).Place(e, air.Frame{X: 2, Y: 1, Flip: air.FlipV}, spriteBox, [2]int{100, 10})
-	// x = 100+2-3 = 99. y: signed -1, anchor = 10 - 1 = 9, the axis sits at
-	// the far side: 9 - (8-5) = 6 (anim.go:1091-1092).
-	if got != (Placement{Rect: Rect{99, 6, 20, 8}, FlipY: true}) {
+	// x = 100+2-3 = 99. y: the offset is negated twice, anchor = 10 + 1 = 11,
+	// the axis sits at the far side: 11 - (8-5) = 8 (anim.go:80-86, 1091-1092).
+	if got != (Placement{Rect: Rect{99, 8, 20, 8}, FlipY: true, AnchorX: 102, AnchorY: 11}) {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -291,9 +293,33 @@ func TestPlace_VerticallyFlippedFrameMirrorsOnlyY(t *testing.T) {
 func TestPlace_FlippedBothWaysMirrorsXAndY(t *testing.T) {
 	e := Element{Layout: Layout{Facing: 1, VFacing: 1, Scale: [2]float32{1, 1}}}
 	got := view320([2]int{320, 240}).Place(e, air.Frame{X: 2, Y: 1, Flip: air.FlipHV}, spriteBox, [2]int{100, 10})
-	// x: anchor = 100 - 2 = 98, left = 98 - (20-3) = 81; y as above: 6.
-	if got != (Placement{Rect: Rect{81, 6, 20, 8}, FlipX: true, FlipY: true}) {
+	// x: anchor = 100 + 2 = 102, left = 102 - (20-3) = 85; y as above: 8.
+	if got != (Placement{Rect: Rect{85, 8, 20, 8}, FlipX: true, FlipY: true, AnchorX: 102, AnchorY: 11}) {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// The frame's own scale sizes the sprite around its axis and leaves the
+// frame's offset alone: Animation.Draw divides the offset by it again
+// (anim.go:1091-1092).
+func TestPlace_TheFramesScaleSizesTheSpriteAndNotItsOffset(t *testing.T) {
+	x, y := 0.5, 2.0
+	e := Element{Layout: Layout{Facing: 1, VFacing: 1, Scale: [2]float32{2, 1}}}
+	got := view320([2]int{320, 240}).Place(e, air.Frame{X: 2, Y: 1, XScale: &x, YScale: &y}, spriteBox, [2]int{100, 10})
+	// x: anchor = 100 + 2*2 = 104, the sprite 1 wide per pixel: 104 - 3 = 101.
+	// y: anchor = 10 + 1 = 11, the sprite 2 high per pixel: 11 - 5*2 = 1.
+	if got != (Placement{Rect: Rect{101, 1, 20, 16}, AnchorX: 104, AnchorY: 11}) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestPlace_ANegativeFrameScaleMirrorsAroundTheSameAnchor(t *testing.T) {
+	x := -1.0
+	e := Element{Layout: Layout{Facing: 1, VFacing: 1, Scale: [2]float32{1, 1}}}
+	got := view320([2]int{320, 240}).Place(e, air.Frame{X: 2, XScale: &x}, spriteBox, [2]int{100, 0})
+	// anchor = 102, the axis at the far side: 102 - (20-3) = 85.
+	if !got.FlipX || got.X != 85 || got.AnchorX != 102 {
+		t.Errorf("got %+v, want mirrored at x 85 around 102", got)
 	}
 }
 

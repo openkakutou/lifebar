@@ -14,7 +14,7 @@ import (
 // Each op is an array starting with its Kind, positions and sizes in view
 // pixels, flip 0 or 1:
 //
-//	[0,group,image,x,y,w,h,flip(,top,bottom)]     a sprite of the lifebar's sheet
+//	[0,group,image,x,y,w,h,flip(,top,bottom(,a,b,c,d,e,f))]  a sprite of the lifebar's sheet
 //	[1,portrait,x,y,w,h,flip]                     portrait number portrait (see Portrait)
 //	[2,font,bank,codepoint,x,y,w,h(,top,bottom)]  a glyph of a lifebar font (see View.GlyphPixels)
 //	[3,index,x,y]                                 "texts"[index] in the built-in font, its top left at x,y
@@ -24,11 +24,14 @@ import (
 //	[7]                                           lifts the palette effect
 //	[8,type,src,dst]                              mixes the sprites and glyphs that follow with the backdrop
 //	[9]                                           lifts the blend
-//	[10,group,image,x,y,w,h,flip(,top,bottom)]    a sprite of a bar's shift element, drawn only under a blend
+//	[10,group,image,x,y,w,h,flip(,top,bottom(,a,b,c,d,e,f))]  a sprite of a bar's shift element, drawn only under a blend
 //
 // A sprite or glyph is slanted when it ends with top and bottom, the shifts
 // along x of its top and bottom corners in view pixels; without them it is
-// the box [x,y,w,h]. A palette effect is applied to each pixel in this order:
+// the box [x,y,w,h]. A sprite is turned when it ends with six more numbers (top
+// and bottom are then always written, 0 or not): each point px, py of its slanted box goes to
+// a*px+c*py+e, b*px+d*py+f, the order of a canvas's transform; the clip is not turned with
+// it. A palette effect is applied to each pixel in this order:
 // the hue turned by hue (a share of the colour wheel), the colours inverted
 // when invert is 1, mixed with their grey by gray (0 untouched, 1 grey), add
 // added, then multiplied by mul. A blend's type is 1 to add the sprite, 2 to
@@ -112,6 +115,10 @@ func appendOp(b []byte, l *List, op *Op) []byte {
 		b = appendCount(b, op.Group)
 		b = appendCount(b, op.Image)
 		b = appendBoxFlip(b, op)
+		if op.Turned() {
+			b = appendTurn(b, op)
+			break
+		}
 		b = appendShear(b, op)
 	case OpFace:
 		b = appendCount(b, op.Face)
@@ -168,6 +175,16 @@ func appendShear(b []byte, op *Op) []byte {
 	}
 	b = appendNum(b, op.ShearTop)
 	return appendNum(b, op.ShearBottom)
+}
+
+// appendTurn writes `,top,bottom,a,b,c,d,e,f`.
+func appendTurn(b []byte, op *Op) []byte {
+	b = appendNum(b, op.ShearTop)
+	b = appendNum(b, op.ShearBottom)
+	for _, v := range op.Turn {
+		b = appendNum(b, v)
+	}
+	return b
 }
 
 // appendTint writes `,hue,invert,gray,addR,addG,addB,mulR,mulG,mulB`.

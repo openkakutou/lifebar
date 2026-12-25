@@ -1,0 +1,55 @@
+; Actions that turn, scale, move and blend between their frames, written for
+; the tests of lifebar.PoseAt (see PROVENANCE.md). The values Ikemen GO gives
+; for each tick are in interpolated-actions.json.
+[Info]
+localcoord = 1280,720
+
+; Everything at once, then held for ever.
+[Begin Action 1]
+1,0, -40,-20, 9, , AS0D256, .25,.5, 270
+Interpolate Offset
+Interpolate Scale
+Interpolate Angle
+Interpolate Blend
+1,1, 7,3, 7, , AS255D0
+1,2, 0,0, -1, , AS100D50, 2,2, -30
+
+; A turn that loops back to its first frame: a directive before the first frame.
+[Begin Action 2]
+Interpolate Angle
+1,0, 0,0, 37, , A, .75,.75, 0
+Interpolate Angle
+1,0, 0,0, 11, , A, .75,.75, 359
+
+; Mirrored frames: the offsets change sign.
+[Begin Action 3]
+1,0, 10,4, 6, H, S, 1,-1, 15
+Interpolate Offset
+Interpolate Scale
+Interpolate Angle
+1,0, -9,8, 5, V, SAS200D13, -2,1, -15
+Interpolate Offset
+Interpolate Blend
+1,0, 3,-8, 3, HV, SS17D230
+
+; The last frame interpolates to the loop's start, not to the first frame.
+[Begin Action 4]
+1,0, 100,100, 4, , , 3,3, 90
+Interpolate Offset
+Interpolate Scale
+Interpolate Blend
+Loopstart
+1,1, 0,0, 13, , AS32D224, , , 10
+1,2, 50,-50, 7, , A1, 1.5, .5
+
+; No blend on the frame: Interpolate Blend changes nothing. A frame of no time,
+; a frame without a sprite, and a scale that crosses nothing.
+[Begin Action 5]
+1,0, 0,0, 5
+Interpolate Blend
+1,1, 0,0, 0, , A
+-1,0, 0,0, 3
+Interpolate Scale
+1,2, 0,0, 4, , AS128D128, 0, 1
+Interpolate Scale
+1,2, 0,0, 4, , AS128D128, 1, 1

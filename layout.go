@@ -173,56 +173,74 @@ type SpriteBox struct {
 }
 
 // Placement is where a frame lands in the view: its top-left corner and
-// size, and whether it is drawn mirrored.
+// size, whether it is drawn mirrored, and the point of the view its axis is
+// on, which a turned sprite turns around.
 type Placement struct {
 	Rect
-	FlipX bool `json:"flipX"`
-	FlipY bool `json:"flipY"`
+	FlipX   bool    `json:"flipX"`
+	FlipY   bool    `json:"flipY"`
+	AnchorX float64 `json:"anchorX"`
+	AnchorY float64 `json:"anchorY"`
 }
 
-// Place is where frame fr of element e, owned by something at pos, lands in
+// Place is PlacePose for a frame by itself.
+func (s Screen) Place(e Element, fr air.Frame, spr SpriteBox, pos [2]int) Placement {
+	return s.PlacePose(e, PoseOf(fr), spr, pos)
+}
+
+// PlacePose is where pose p of element e, owned by something at pos, lands in
 // the view, as Layout.DrawAnim and Animation.Draw place it (common.go:1445,
-// anim.go:1056). The x position includes the
+// anim.go:1056), before its angle turns it (see Pose.Angle). The x position includes the
 // (game width - 320) / 2 centering Clips applies (fightscreen.go:715); the
 // y position includes the game height - 240 shift of common.go:1472.
-func (s Screen) Place(e Element, fr air.Frame, spr SpriteBox, pos [2]int) Placement {
+func (s Screen) PlacePose(e Element, p Pose, spr SpriteBox, pos [2]int) Placement {
 	lay := e.Layout
 	xv, yv := s.axis(0), s.axis(1)
-	x, w, flipX := placeAxis(xv, axisInput{
+	x := placeAxis(xv, axisInput{
 		pos: float64(pos[0]), offset: float64(lay.Offset[0]), facing: lay.Facing,
-		scale: float64(lay.Scale[0]), frameShift: float64(fr.X),
-		flip: fr.Flip == air.FlipH || fr.Flip == air.FlipHV,
-		axis: spr.Axis[0], size: spr.Size[0],
+		scale: float64(lay.Scale[0]), poseShift: float64(p.X), poseScale: float64(p.ScaleX),
+		flip: p.FlipX, axis: spr.Axis[0], size: spr.Size[0],
 	})
-	y, h, flipY := placeAxis(yv, axisInput{
+	y := placeAxis(yv, axisInput{
 		pos: float64(pos[1]) + s.game[1] - referenceSize[1], offset: float64(lay.Offset[1]), facing: lay.VFacing,
-		scale: float64(lay.Scale[1]), frameShift: float64(fr.Y),
-		flip: fr.Flip == air.FlipV || fr.Flip == air.FlipHV,
-		axis: spr.Axis[1], size: spr.Size[1],
+		scale: float64(lay.Scale[1]), poseShift: float64(p.Y), poseScale: float64(p.ScaleY),
+		flip: p.FlipY, axis: spr.Axis[1], size: spr.Size[1],
 	})
-	x += xv.mid * xv.screen
-	return Placement{Rect: Rect{X: x, Y: y, W: w, H: h}, FlipX: flipX, FlipY: flipY}
+	centering := xv.mid * xv.screen
+	return Placement{
+		Rect:  Rect{X: x.start + centering, Y: y.start, W: x.length, H: y.length},
+		FlipX: x.mirrored, FlipY: y.mirrored,
+		AnchorX: x.anchor + centering, AnchorY: y.anchor,
+	}
 }
 
-// axisInput is what placing a frame needs of one axis. facing is the
+// axisInput is what placing a pose needs of one axis. facing is the
 // element's facing (x) or vfacing (y), flip whether the frame is mirrored
 // along that axis, axis and size the sprite's own.
 type axisInput struct {
-	pos, offset float64
-	facing      int
-	scale       float64
-	frameShift  float64
-	flip        bool
-	axis, size  int
+	pos, offset          float64
+	facing               int
+	scale                float64
+	poseShift, poseScale float64
+	flip                 bool
+	axis, size           int
+}
+
+// axisPlace is where a pose lands along one axis, in view pixels.
+type axisPlace struct {
+	start, length float64
+	mirrored      bool
+	anchor        float64
 }
 
 // placeAxis places one axis. A mirrored axis shifts by the screen's
 // fnt_scale (common.go:1462-1467). The signed factor is the layout scale times the
 // facing times the frame flip times the lifebar scale (anim.go:1072-1073);
-// the frame offset is multiplied by it (anim.go:1091-1092). When it is
+// the pose's offset is multiplied by it (anim.go:1091-1092), and the sprite by
+// it and the pose's scale, which the offset does not take. When that is
 // negative the sprite is mirrored around its anchor, so its axis sits at the
 // far side.
-func placeAxis(v axisView, in axisInput) (start, length float64, mirrored bool) {
+func placeAxis(v axisView, in axisInput) axisPlace {
 	sign := 1.0
 	shift := 0.0
 	if in.facing < 0 {
@@ -233,12 +251,17 @@ func placeAxis(v axisView, in axisInput) (start, length float64, mirrored bool) 
 		sign = -sign
 	}
 	signed := in.scale * v.scale * sign
-	anchor := (in.pos+v.offset+shift+in.offset)*v.scale + signed*in.frameShift
-	extent := math.Abs(signed)
+	anchor := (in.pos+v.offset+shift+in.offset)*v.scale + signed*in.poseShift
+	drawn := signed * in.poseScale
+	extent := math.Abs(drawn)
 	near := float64(in.axis)
-	if signed < 0 {
+	if drawn < 0 {
 		near = float64(in.size - in.axis)
 	}
-	start = (anchor - near*extent) * v.screen
-	return start, float64(in.size) * extent * v.screen, signed < 0
+	return axisPlace{
+		start:    (anchor - near*extent) * v.screen,
+		length:   float64(in.size) * extent * v.screen,
+		mirrored: drawn < 0,
+		anchor:   anchor * v.screen,
+	}
 }

@@ -12,6 +12,8 @@ licence notwithstanding). Plain text only: no sprites, fonts or sounds.
 | `mfj2-classic-mugen-fixture.def` | same | MFJ2 community pack, trimmed. MUGEN section naming, CRLF and LF mixed, comments already corrupted to U+FFFD. |
 | `truncated-real-fixture.def` | same | Excerpt of the GMS fixture with a section header's closing `]` cut off. |
 | `game-default-fight.def` | `game/native/testdata/content/lifebars/default/fight.def` | OpenKakutou's own test lifebar (solid bars); original work, MIT. |
+| `interpolated-actions.def` | written for `pose_test.go` | OpenKakutou's own: actions that scale, turn, move and blend between their frames. |
+| `interpolated-actions.json` | made from `interpolated-actions.def` | For each action, one row per tick from 0 to 59: group, image, x, y, x scale, y scale, angle, blend type, source and destination alpha, drawn nothing (1), and the signs of the frame's H and V flips. Given by Ikemen GO's own functions (`Animation.Action`, `UpdateInterpolation`, `alphaToBlend`, `src/anim.go` at 54d4148a), copied into a program that steps an action and prints what it would draw. |
 
 The four fixtures from `lifebar-viewer-web` were trimmed from lifebar packs of
 a personal reference collection, informally distributed as freeware in the

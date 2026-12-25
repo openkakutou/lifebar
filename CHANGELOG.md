@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-25
+
+### Added
+
+- The frames of an action are drawn at their own scale and angle, and move to the next frame's as the action's `Interpolate Scale`, `Interpolate Angle` and `Interpolate Blend` lines say: the "1" of VHD's round call turns in, the FIGHT! of Citrix and Infinite Dream grows and fades. On 17 real `fight.def` files the sprite, offset, scale, angle and alphas of 1,116,000 ticks are the ones Ikemen GO's own functions give.
+- A turned sprite's op ends with a transform, `Op.Turn` in Go and six numbers after the slant in the WASM answer (`[0,group,image,x,y,w,h,flip,top,bottom,a,b,c,d,e,f]`). A painter that ignores them draws the sprite upright, as before; a bridge that checks the length of an op must accept 16. `docs/draw-list.md` says what a painter does.
+- `Lifebar.PoseAt`, what an element shows at a tick (sprite, offset, flips, scale, angle, blend), and `Screen.PlacePose`, its box. `Placement` gains `AnchorX` and `AnchorY`, the point the sprite's axis lands on (`anchorX`, `anchorY` in the answer of `place`).
+
+### Changed
+
+- `Screen.Place` (and `place` in WASM) takes the frame's own scale into account.
+- An interpolated offset is drawn between two whole units, as in Ikemen GO, not at the nearest.
+
+### Removed
+
+- `Lifebar.FrameAt`, replaced by `PoseAt`.
+
+### Fixed
+
+- A mirrored frame (`H`, `V`) with an offset is drawn where the frame writes it, as in Ikemen GO, not on the other side of its place (`Under Night In Birth` has some).
+- A frame whose scale is 0 draws nothing.
+- A round, fight, KO or win call draws its picture or its text, not both; a text with no font (`font = -1`) is not printed, and does not count as a call of the lifebar (`HasCalls`, `calls`); a call leaves after its `displaytime` when another one goes on. Infinite Dream showed a "Round 1" in the built-in font over its own.
+
 ## [0.24.0] - 2026-12-24
 
 ### Added

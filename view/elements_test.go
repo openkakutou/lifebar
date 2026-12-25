@@ -220,7 +220,7 @@ func TestAddCalls_DrawsTheLayersOfACallAroundIt(t *testing.T) {
 // drawn (fightscreen.go:3673, 4056, 4093-4110; system.go:1986).
 func TestAddCalls_TheFirstRoundOfASingleRoundMatchShowsTheSingleCall(t *testing.T) {
 	v := fullView(t)
-	v.lb.Round.RoundSingle = lifebar.Announcement{Element: solidAt(9, [2]float32{})}
+	v.lb.Round.RoundSingle = lifebar.Announcement{Element: onLayer(2, solidAt(9, [2]float32{}))}
 	for _, c := range []struct {
 		name   string
 		round  int
@@ -288,7 +288,7 @@ func TestAddCalls_TheTextAndTheTopOfTheCallOverTheDefaultReplaceThem(t *testing.
 // the game keeping its rounds (PersistRounds), is a round like any other.
 func TestAddCalls_ARoundBothSidesDecideAtTheirDrawLimitShowsTheFinalCall(t *testing.T) {
 	v := fullView(t)
-	v.lb.Round.RoundFinal = lifebar.Announcement{Element: solidAt(9, [2]float32{}), Top: solidAt(6, [2]float32{})}
+	v.lb.Round.RoundFinal = lifebar.Announcement{Element: onLayer(2, solidAt(9, [2]float32{})), Top: onLayer(2, solidAt(6, [2]float32{}))}
 	one := []Win{{}}
 	final := State{Round: 2, WinsNeeded: [2]int{2, 2}, Wins: [2][]Win{one, one}, Draws: 1, MaxDraws: [2]int{1, 1}}
 	for _, c := range []struct {

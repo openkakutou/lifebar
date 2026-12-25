@@ -16,6 +16,12 @@ func solidAt(group int, offset [2]float32) lifebar.Element {
 	}
 }
 
+// onLayer is e on layer.
+func onLayer(layer int, e lifebar.Element) lifebar.Element {
+	e.Layout.LayerNo = layer
+	return e
+}
+
 // shownText is a text in lifebar font 1 (not loaded here, so a built-in text),
 // scale 1, left aligned.
 func shownText(text string) lifebar.Text {

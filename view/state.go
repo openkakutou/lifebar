@@ -169,13 +169,17 @@ const (
 	WinTime
 	WinThrow
 	WinSuicide
+	WinTeammate
 )
 
-// Win is a round won, as the win icons show it: its type, perfect when the
-// winner lost no life.
+// Win is a round won, as the win icons and the win call show it: its type,
+// perfect when no member of the winning team has lost life, else clutch when
+// none has more than the lifebar's clutch.threshold percent of its life left
+// (Round.ClutchThreshold; roundEndDecision, system.go:3541-3603).
 type Win struct {
 	Type    WinType `json:"type"`
 	Perfect bool    `json:"perfect"`
+	Clutch  bool    `json:"clutch"`
 }
 
 // Combo is a side's combo counter as it stands: the counter slides in once a
@@ -210,7 +214,11 @@ const (
 	CallDraw
 )
 
-// Shown is a call on screen and how many ticks its animation has played.
+// Shown is a call on screen and how many ticks its animation has played, 0 at
+// the first one it shows: the ticks since the start CallTimes gives. An
+// Announcer gives them. The background and top layers of a call that have played
+// longer are at their own tick from this one. A negative Elapsed is a fight call
+// that still waits its fight.time: Ikemen GO prints its text already.
 type Shown struct {
 	Call    Call `json:"call"`
 	Elapsed int  `json:"elapsed"`
@@ -302,7 +310,9 @@ type State struct {
 	WinCounts [2]int `json:"winCounts"`
 	// The values the mode sections show: the match's time so far in ticks
 	// ([Timer]), the match number ([Match]), the score of each side ([Score])
-	// and its AI level ([AILevel], nothing drawn at 0).
+	// and its AI level ([AILevel], nothing drawn at 0). A side at level 0 has a
+	// player: the win call of a match of a player against the computer may be
+	// another one (ai.win, ai.lose), in any mode.
 	ElapsedTicks  int        `json:"elapsedTicks"`
 	MatchNo       int        `json:"matchNo"`
 	Scores        [2]float32 `json:"scores"`
@@ -318,10 +328,15 @@ type State struct {
 	FadeOutTicks int `json:"fadeOutTicks"`
 	// Calls are the calls on screen: round, fight, KO, then win, CallNone in the
 	// slots of those not showing. Winner is the winning side of the win call,
-	// WinnerNames the names of its team in slot order (the %s of the call's text).
+	// WinnerNames the names of its team in slot order (the %s of the call's text)
+	// and LoserNames those of the other team, which the call a player who loses to
+	// the computer sees names (ai.win). RoundWin is how the round was won: the win
+	// call shows with it what the lifebar has for that ("Perfect!").
 	Calls       [4]Shown `json:"calls"`
 	Winner      int      `json:"winner"`
 	WinnerNames []string `json:"winnerNames"`
+	LoserNames  []string `json:"loserNames"`
+	RoundWin    Win      `json:"roundWin"`
 	// Messages are the [Action] messages of each side's round so far, in the
 	// order they came (see Message).
 	Messages [2][]Message `json:"messages"`

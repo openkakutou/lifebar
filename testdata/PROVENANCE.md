@@ -36,3 +36,5 @@ from the sibling repos' fixtures (one edit noted below).
 | `bitmap-font.sff` | `fnt/testdata/elecbyte/num1.sff` |
 
 `../view/testdata/full-fight.def`: the OpenKakutou game's own test lifebar (`native/testdata/content/lifebars/full/fight.def`), original work, MIT.
+
+`../view/testdata/round-calls.def`: original work, written for the tests. `../view/testdata/round-calls.json`: what Ikemen GO's functions drew and played with it (decision 013); it holds no content of a third party.

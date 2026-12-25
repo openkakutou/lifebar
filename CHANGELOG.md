@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-25
+
+### Added
+
+- `view.Announcer`, with `View.StepCalls` and `View.StepOutro`: it paces the calls of a round as Ikemen GO does and gives `State.Calls` and the sounds due, the four skip flags included. On 17 real `fight.def` files its 1,776,500 frames are the ones Ikemen GO's own functions give. `docs/round-calls.md` says what a host gives and does, for the messages at the sides too.
+- The way a round is won shows with the win call: `p1.perfect.*`, `p1.clutch.*` and `p1.n.*` to `p1.teammate.*` of `[Round]` (`Round.WinTypes`), from the new `State.RoundWin` (JSON `roundWin`).
+- The win calls of a team (`win2`, `win3`, `win4`: `Round.WinTeam`) and of a player against the computer (`ai.win`, `ai.lose`: `Round.AIWin`, `Round.AILose`), chosen from the teams and `State.AILevels`; `State.LoserNames` (JSON `loserNames`) for `ai.win`.
+- Win icons: the teammate type (`WinTeammate`), the clutch icon (`Win.Clutch`) and the `top` layer.
+- `Announcement.HasBg0`.
+
+### Changed
+
+- The calls are drawn layer by layer, in Ikemen GO's order: a KO background on layer 2 comes after the KO text on layer 1.
+- A call's text is formatted as in Ikemen GO: `%02i`, `%d` for the player's number, several lines at each `\n`. A win call with fewer names than `%s` prints `%!s(MISSING)`, as the game does; with no name at all the `%s` are dropped as before.
+
+### Fixed
+
+- The background and top layers of the KO, double KO, time over, win and draw calls play while the call waits: the default lifebar's "WINNER!" was 60 ticks late.
+- A side's win call takes each of its layers from its own keys or from the shared ones, one by one; the layers of the win and draw calls are on layer 1 by default, not 2.
+- `CallTimes`: a KO, win or draw call that is a sprite with no `displaytime` is over after a tick, it was held for ever; a round call waits for the `displaytime` of a `roundN` with nothing to draw.
+- The single or final round's call shows only what Ikemen GO plays of it: nothing but its text without its sound, no layer without its `bg0`.
+- The palette effect of a call starts at the first tick it shows, a tick earlier than before.
+- The fight call's text shows during its `fight.time` (a negative `Shown.Elapsed`).
+
 ## [0.25.0] - 2026-12-25
 
 ### Added

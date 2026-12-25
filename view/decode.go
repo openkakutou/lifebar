@@ -414,15 +414,23 @@ func (d *decoder) state(s *State) {
 		case "winner":
 			d.int(&s.Winner)
 		case "winnerNames":
-			d.array(func(int) {
-				var name string
-				d.string(&name)
-				s.WinnerNames = append(s.WinnerNames, name)
-			})
+			d.names(&s.WinnerNames)
+		case "loserNames":
+			d.names(&s.LoserNames)
+		case "roundWin":
+			d.win(&s.RoundWin)
 		default:
 			return false
 		}
 		return true
+	})
+}
+
+func (d *decoder) names(into *[]string) {
+	d.array(func(int) {
+		var name string
+		d.string(&name)
+		*into = append(*into, name)
 	})
 }
 
@@ -574,20 +582,26 @@ func (d *decoder) face(f *Face) {
 func (d *decoder) wins(into *[]Win) {
 	d.array(func(int) {
 		var w Win
-		d.object(func(key []byte) bool {
-			switch string(key) {
-			case "type":
-				var t int
-				d.int(&t)
-				w.Type = WinType(t)
-			case "perfect":
-				d.bool(&w.Perfect)
-			default:
-				return false
-			}
-			return true
-		})
+		d.win(&w)
 		*into = append(*into, w)
+	})
+}
+
+func (d *decoder) win(w *Win) {
+	d.object(func(key []byte) bool {
+		switch string(key) {
+		case "type":
+			var t int
+			d.int(&t)
+			w.Type = WinType(t)
+		case "perfect":
+			d.bool(&w.Perfect)
+		case "clutch":
+			d.bool(&w.Clutch)
+		default:
+			return false
+		}
+		return true
 	})
 }
 

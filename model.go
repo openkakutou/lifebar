@@ -667,13 +667,45 @@ type Announcement struct {
 	DisplayTime int      `json:"displayTime"` // -2 by default
 	// Bg are the layers drawn under the call, from bg0 to bg31, those that
 	// name a sprite or an action; Top is the layer drawn over it.
-	Bg  []Element `json:"bg,omitempty"`
-	Top Element   `json:"top"`
+	Bg []Element `json:"bg,omitempty"`
+	// HasBg0 says that the first of Bg is bg0: Ikemen GO asks for that one to
+	// choose the layers of the round call (fightscreen.go:3696, 4052).
+	HasBg0 bool    `json:"hasBg0,omitempty"`
+	Top    Element `json:"top"`
 }
 
-// Round is the [Round] section. Times are in ticks. Its win2-4, ai.win and
-// ai.lose announcements, fade and shutter colors, per-win-type texts and
-// bg0-31 layers are not read yet.
+// WinTypeCall is what [Round] shows with a win call for the way the round was
+// won ("Perfect!"): a background and a text (Ikemen GO's FSBgTextSnd). It has a
+// place of its own, not the one of [Round].
+type WinTypeCall struct {
+	Pos  [2]int  `json:"pos"`
+	Text Text    `json:"text"`
+	Bg   Element `json:"bg"`
+	// Time is the ticks it waits from the start of the win call's wait, not of
+	// the win call, and DisplayTime the ticks it shows: none by default.
+	Time        int      `json:"time"`
+	DisplayTime int      `json:"displayTime"`
+	Sound       SoundRef `json:"sound"`   // -1,0 by default
+	SndTime     int      `json:"sndTime"` // Time by default
+}
+
+// WinTypeCalls holds one WinTypeCall per win type (pN.n. to pN.clutch.).
+// Perfect and Clutch show with the one of the way the round was won.
+type WinTypeCalls struct {
+	Normal   WinTypeCall `json:"normal"`
+	Special  WinTypeCall `json:"special"`
+	Hyper    WinTypeCall `json:"hyper"`
+	Cheese   WinTypeCall `json:"cheese"`
+	Time     WinTypeCall `json:"time"`
+	Throw    WinTypeCall `json:"throw"`
+	Suicide  WinTypeCall `json:"suicide"`
+	Teammate WinTypeCall `json:"teammate"`
+	Perfect  WinTypeCall `json:"perfect"`
+	Clutch   WinTypeCall `json:"clutch"`
+}
+
+// Round is the [Round] section. Times are in ticks. Its shutter color is not
+// read.
 type Round struct {
 	Pos           [2]int          `json:"pos"`
 	StartWaitTime int             `json:"startWaitTime"` // at least 1, 30 by default
@@ -700,7 +732,18 @@ type Round struct {
 	Draw          Announcement    `json:"draw"`
 	// Win is each side's win call (p1.win.* over win.*); its text's %s is
 	// the winner's name.
-	Win      [2]Announcement `json:"win"`
+	Win [2]Announcement `json:"win"`
+	// WinTeam are the win calls of a team of two, three and four (win2, win3 and
+	// win4), by team size less 2, then side. Those of three and four are the one
+	// of two when they are not written; that of two is empty when it is not.
+	WinTeam [3][2]Announcement `json:"winTeam"`
+	// AIWin and AILose replace the win call when a player loses to the computer
+	// (ai.win, of the player's side) and when one beats it (ai.lose), by team
+	// size less 1, then side; nil when not written.
+	AIWin  [4][2]*Announcement `json:"aiWin"`
+	AILose [4][2]*Announcement `json:"aiLose"`
+	// WinTypes are each side's calls for the way it won.
+	WinTypes [2]WinTypeCalls `json:"winTypes"`
 	SlowTime int             `json:"slowTime"` // 60 by default
 	// SlowFadeTime is 75% of SlowTime by default and never above it.
 	SlowFadeTime int `json:"slowFadeTime"`

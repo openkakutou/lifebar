@@ -14,7 +14,8 @@ import (
 func fullState() State {
 	st := State{
 		Seconds: 42, Round: 3, Winner: 1, WinnerNames: []string{"Ken", "Éléonore \"the\" \\ best"},
-		Wins:       [2][]Win{{{Type: WinHyper, Perfect: true}, {Type: WinSuicide}}, {{Type: WinCheese}}},
+		LoserNames: []string{"Kai"}, RoundWin: Win{Type: WinTeammate, Perfect: true, Clutch: true},
+		Wins:       [2][]Win{{{Type: WinHyper, Perfect: true}, {Type: WinSuicide, Clutch: true}}, {{Type: WinCheese}}},
 		WinsNeeded: [2]int{2, 3},
 		Combos:     [2]Combo{{Shown: true, Hits: 4, Damage: 120, X: -105.5, Percent: 12.5, Changed: 7}, {Shown: true, Hits: 9, Damage: 7, X: 3, Percent: 0.7, Changed: 1}},
 		Calls:      [4]Shown{{CallRound, 1}, {CallFight, 2}, {CallKO, 3}, {CallDraw, 4}},

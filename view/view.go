@@ -291,7 +291,7 @@ func (v *View) SheetPath() string { return v.path }
 // HasCalls reports a lifebar drawing its own round, fight and KO calls.
 func (v *View) HasCalls() bool {
 	r := &v.lb.Round
-	return drawable(&r.RoundDefault) || drawable(&r.Fight) || drawable(&r.Ko)
+	return v.drawable(&r.RoundDefault) || v.drawable(&r.Fight) || v.drawable(&r.Ko)
 }
 
 // GlyphPixels is the pixels of the glyph of r in bank of lifebar font font,
@@ -651,7 +651,7 @@ func scaledAlong(b *lifebar.Bar, e *lifebar.Element, fill float32) lifebar.Eleme
 }
 
 func (v *View) addElement(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer, ticks int) {
-	v.addSprite(s, e, pos, layer, ticks, OpSprite, nil)
+	v.addSprite(s, e, pos, layer, ticks, ticks, OpSprite, nil)
 }
 
 // addShift adds the shift element e of a bar filled to fill, in the blend the
@@ -662,13 +662,13 @@ func (v *View) addShift(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer,
 	if blend.Src == 0 && blend.Dst == 255 {
 		return
 	}
-	v.addSprite(s, e, pos, layer, ticks, OpShift, &blend)
+	v.addSprite(s, e, pos, layer, ticks, ticks, OpShift, &blend)
 }
 
 // addSprite adds the sprite e shows at ticks, of kind (OpSprite or OpShift),
-// slanted, between the op of its palette effect and the one of its blend: the
-// frame's, or forced when one is given.
-func (v *View) addSprite(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer, ticks int, kind Kind, forced *lifebar.Blend) {
+// slanted, between the op of its palette effect, stepped age times, and the one
+// of its blend: the frame's, or forced when one is given.
+func (v *View) addSprite(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer, ticks, age int, kind Kind, forced *lifebar.Blend) {
 	if e.Layout.LayerNo != layer {
 		return
 	}
@@ -691,7 +691,7 @@ func (v *View) addSprite(s lifebar.Screen, e *lifebar.Element, pos [2]int, layer
 	if forced != nil {
 		blend = *forced
 	}
-	tinted := v.beginTint(e.PalFX.Tint(ticks))
+	tinted := v.beginTint(e.PalFX.Tint(age))
 	blended := v.beginBlend(blend)
 	v.out.Ops = append(v.out.Ops, op)
 	v.endBlend(blended)

@@ -278,6 +278,12 @@ assert(versionInfo.mugenVersion === "1.0" && versionInfo.ikemenVersion === "" &&
 const times = lifebarApi.viewCallTimes(opened.view, 2, "{}");
 assert(times.error === null && Number.isInteger(times.start) && Number.isInteger(times.length), `viewCallTimes: the fight call has a start and a length (got: ${times.error} ${times.start} ${times.length})`);
 assert(typeof lifebarApi.viewCallTimes(9999, 2, "{}").error === "string", "viewCallTimes: an unknown view is an error");
+// The way the round was won shows with the win call, 5 ticks ahead of it here (win.time).
+const winDef = new TextEncoder().encode("[Info]\nlocalcoord = 320,240\n[Files]\nsff = tiny.sff\n[Lifebar]\n[Round]\nwin.time = 5\nwin.displaytime = 20\np1.perfect.bg.spr = 9000,0\np1.perfect.displaytime = 8\n");
+const win = lifebarApi.openView("lb/fight.def", { "lb/fight.def": winDef, "lb/tiny.sff": sffBytes });
+const spritesOfWin = (elapsed, perfect) =>
+	JSON.parse(lifebarApi.composeView(win.view, JSON.stringify({ round: 1, winner: 0, roundWin: { type: 0, perfect }, calls: [{ call: 6, elapsed }] }), 1).list).ops.filter(([code]) => code === 0).length;
+assertEqual([spritesOfWin(0, true), spritesOfWin(2, true), spritesOfWin(3, true), spritesOfWin(0, false)], [1, 1, 0, 0], "composeView: a perfect round shows p1.perfect with the win call for its displaytime");
 const fontList = lifebarApi.viewFonts(opened.view);
 assert(fontList.error === null && JSON.parse(fontList.fonts).some((f) => f.number === 1 && f.banks >= 1 && f.glyphs > 0), `viewFonts: font 1 is listed with its banks (got: ${fontList.error} ${fontList.fonts})`);
 const sample = lifebarApi.viewSample(opened.view, 1, 0, "10");

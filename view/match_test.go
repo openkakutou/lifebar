@@ -92,22 +92,6 @@ func TestPowerLevel_LevelFractionFillsWithinTheLevelReached(t *testing.T) {
 	}
 }
 
-func TestCallText_PutsTheRoundNumber(t *testing.T) {
-	if got := callText("Round %i", 3, nil); got != "Round 3" {
-		t.Errorf("got %q", got)
-	}
-	if got := callText("%s Wins", 3, []string{"Kung Fu Man"}); got != "Kung Fu Man Wins" {
-		t.Errorf("got %q", got)
-	}
-	// Each %s takes the next name; with none left it is empty.
-	if got := callText("%s & %s & %s", 3, []string{"Ken", "Kai"}); got != "Ken & Kai & " {
-		t.Errorf("got %q", got)
-	}
-	if got := callText("%s & %s", 3, []string{"Ken", "Kai"}); got != "Ken & Kai" {
-		t.Errorf("two names: got %q", got)
-	}
-}
-
 func TestAtRatio_PicksTheBarsVariants(t *testing.T) {
 	b := lifebar.Bar{Front: lifebar.Element{Anim: 1}, FrontVariants: []lifebar.Variant{{From: 29, Element: lifebar.Element{Anim: 2}}}}
 	var p picked

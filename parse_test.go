@@ -1739,3 +1739,108 @@ func TestParse_RoundFadesDefaultToThirtyTicksOfBlackAndReadTheirKeys(t *testing.
 		t.Errorf("default fade in = %+v, want %+v", got, want)
 	}
 }
+
+// Each part of a side's win call picks the side's own keys or the shared ones by
+// itself (readATS and readLayout, fightscreen.go:3463-3484), and the layers are
+// on layer 1 by default (fightscreen.go:3469).
+func TestParse_TheLayersOfAWinCallComeFromTheSideOrFromTheSharedKeys(t *testing.T) {
+	lb, _ := Parse("[Round]\n" +
+		"p1.win.text = \"%s!\"\n" +
+		"win.bg0.spr = 8,0\n" +
+		"win.bg1.spr = 8,1\n" +
+		"p1.win.bg1.spr = 9,1\n" +
+		"win.top.spr = 8,2\n" +
+		"draw.bg0.spr = 8,3\n" +
+		"ko.bg0.spr = 8,4\n")
+	r := lb.Round
+	if got := spritesOf(r.Win[0].Bg); !slices.Equal(got, []SpriteRef{{8, 0}, {9, 1}}) {
+		t.Errorf("p1 win layers = %v, want win.bg0 then p1.win.bg1", got)
+	}
+	if got := r.Win[0].Top.Sprite; got != (SpriteRef{8, 2}) {
+		t.Errorf("p1 win top = %v, want win.top", got)
+	}
+	if got := spritesOf(r.Win[1].Bg); !slices.Equal(got, []SpriteRef{{8, 0}, {8, 1}}) {
+		t.Errorf("p2 win layers = %v, want the shared ones", got)
+	}
+	layers := [3]int{r.Win[0].Bg[0].Layout.LayerNo, r.Draw.Bg[0].Layout.LayerNo, r.Ko.Bg[0].Layout.LayerNo}
+	if layers != [3]int{1, 1, 2} {
+		t.Errorf("default layer of the win, draw and KO backgrounds = %v, want 1, 1, 2", layers)
+	}
+}
+
+// The calls of three and four take the one of two when they are not written; the
+// second side is read last and takes both sides of it (fightscreen.go:3498-3521).
+func TestParse_TheWinCallsOfATeam(t *testing.T) {
+	lb, _ := Parse("[Round]\n" +
+		"win.text = \"One\"\n" +
+		"win2.text = \"Two\"\n" +
+		"p1.win3.text = \"Three of the first side\"\n" +
+		"p2.win4.text = \"Four of the second side\"\n")
+	var got [3][2]string
+	for size, calls := range lb.Round.WinTeam {
+		for side := range calls {
+			got[size][side] = calls[side].Text.Text
+		}
+	}
+	want := [3][2]string{{"Two", "Two"}, {"Two", "Two"}, {"Two", "Four of the second side"}}
+	if got != want {
+		t.Errorf("win2, win3 and win4 = %q, want %q", got, want)
+	}
+	none, _ := Parse("[Round]\nwin.text = \"One\"\n")
+	if got := none.Round.WinTeam[0][0].Text.Text; got != "" {
+		t.Errorf("win2 not written = %q, want nothing: it does not take win", got)
+	}
+}
+
+func TestParse_TheCallsAgainstTheComputerAreNilWhenNotWritten(t *testing.T) {
+	lb, _ := Parse("[Round]\n" +
+		"p1.ai.win.text = \"Continue?\"\n" +
+		"ai.lose2.spr = 4,0\n" +
+		"p1.ai.lose3.displaytime = 9\n")
+	r := lb.Round
+	if r.AIWin[0][0] == nil || r.AIWin[0][0].Text.Text != "Continue?" {
+		t.Errorf("p1.ai.win = %+v, want its text", r.AIWin[0][0])
+	}
+	if r.AIWin[0][1] != nil || r.AIWin[1][0] != nil || r.AILose[0][0] != nil {
+		t.Errorf("calls nobody wrote are there: %v %v %v", r.AIWin[0][1], r.AIWin[1][0], r.AILose[0][0])
+	}
+	for size := 1; size < 4; size++ {
+		if got := r.AILose[size][0]; got == nil || got.Element.Sprite != (SpriteRef{4, 0}) {
+			t.Errorf("ai.lose of a team of %d = %+v, want ai.lose2", size+1, got)
+		}
+	}
+}
+
+func TestParse_ReadsTheCallsOfEachWinType(t *testing.T) {
+	lb, _ := Parse("[Round]\n" +
+		"p1.perfect.pos = 3,4\n" +
+		"p1.perfect.text.text = \"Perfect\"\n" +
+		"p1.perfect.text.font = 2,1\n" +
+		"p1.perfect.bg.anim = 7\n" +
+		"p1.perfect.time = 12\n" +
+		"p1.perfect.displaytime = 125\n" +
+		"p1.perfect.snd = 5,1\n" +
+		"p2.teammate.bg.spr = 60,1\n" +
+		"[Begin Action 7]\n1,0, 0,0, 5\n")
+	perfect := lb.Round.WinTypes[0].Perfect
+	if perfect.Pos != [2]int{3, 4} || perfect.Text.Text != "Perfect" || perfect.Text.Font.No != 2 || !perfect.Bg.HasAnim {
+		t.Errorf("p1.perfect = %+v", perfect)
+	}
+	if perfect.Time != 12 || perfect.SndTime != 12 || perfect.DisplayTime != 125 || perfect.Sound != (SoundRef{5, 1}) {
+		t.Errorf("p1.perfect times and sound = %d, %d, %d, %v; want 12, 12 (its time), 125, 5,1", perfect.Time, perfect.SndTime, perfect.DisplayTime, perfect.Sound)
+	}
+	if got := lb.Round.WinTypes[1].Teammate.Bg.Sprite; got != (SpriteRef{60, 1}) {
+		t.Errorf("p2.teammate.bg = %v, want 60,1", got)
+	}
+	clutch := lb.Round.WinTypes[1].Clutch
+	if clutch.Sound.Group != -1 || clutch.DisplayTime != 0 || clutch.Bg.Layout.LayerNo != 0 {
+		t.Errorf("a type not written = %+v, want no sound, no display time, layer 0", clutch)
+	}
+}
+
+func TestParse_SaysWhetherTheFirstLayerIsBg0(t *testing.T) {
+	lb, _ := Parse("[Round]\nround.single.bg0.spr = 1,0\nround.final.bg1.spr = 1,0\n")
+	if !lb.Round.RoundSingle.HasBg0 || lb.Round.RoundFinal.HasBg0 {
+		t.Errorf("has bg0: single %v, final %v; want true and false", lb.Round.RoundSingle.HasBg0, lb.Round.RoundFinal.HasBg0)
+	}
+}

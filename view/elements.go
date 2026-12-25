@@ -255,14 +255,18 @@ func winIcon(icons *lifebar.WinIcons, t WinType) *lifebar.Element {
 		return &icons.Throw
 	case WinSuicide:
 		return &icons.Suicide
+	case WinTeammate:
+		return &icons.Teammate
 	}
 	return &icons.Normal
 }
 
 // addWinIcons adds each player's win icons (FightScreenWinIcon.draw,
-// fs.go:2313-2357): a bg0 per round it takes to win, then an icon per round
-// won, the perfect icon over a perfect one; past useiconupto wins, the
-// counter text instead.
+// fs.go:2313-2386): a bg0 per round it takes to win, then an icon per round
+// won, the perfect or clutch icon over it, then a top per round it takes to
+// win; past useiconupto wins, the counter text instead of the icons.
+// shortcut: an animated icon plays from the start of the lifebar's clock, not
+// from the win it is for: no lifebar of the collection has one.
 func (v *View) addWinIcons(st *State, ticks int) {
 	s := v.screen()
 	for i := range v.lb.WinIcon {
@@ -271,204 +275,40 @@ func (v *View) addWinIcons(st *State, ticks int) {
 			return [2]int{wi.Pos[0] + wi.IconOffset[0]*k, wi.Pos[1] + wi.IconOffset[1]*k}
 		}
 		wins := st.Wins[i]
+		counted := len(wins) > wi.UseIconUpTo
+		places := min(wi.UseIconUpTo, st.WinsNeeded[i])
 		for layer := FirstLayer; layer <= LastLayer; layer++ {
 			v.beginLayer(layer)
 			v.beginOwner(SectionWinIcon, i)
-			for k := range min(wi.UseIconUpTo, st.WinsNeeded[i]) {
+			for k := range places {
 				v.addElement(s, &wi.Bg0, at(k), layer, ticks)
 			}
-			if len(wins) > wi.UseIconUpTo {
-				continue
+			if counted && wi.Counter.Font.No >= 0 && wi.Counter.Layout.LayerNo == layer {
+				v.addText(s, &wi.Counter, wi.Pos, strings.Replace(wi.Counter.Text, "%i", strconv.Itoa(len(wins)), 1), ticks)
 			}
-			for k, win := range wins {
-				v.addElement(s, winIcon(&wi.Icons, win.Type), at(k), layer, ticks)
-				if win.Perfect {
-					v.addElement(s, &wi.Icons.Perfect, at(k), layer, ticks)
+			if !counted {
+				for k, win := range wins {
+					v.addWinIcon(s, &wi.Icons, win, at(k), layer, ticks)
 				}
 			}
-		}
-		if len(wins) > wi.UseIconUpTo && wi.Counter.Font.No >= 0 {
-			v.beginOwner(SectionWinIcon, i)
-			v.addText(s, &wi.Counter, wi.Pos, strings.Replace(wi.Counter.Text, "%i", strconv.Itoa(len(wins)), 1), ticks)
-		}
-	}
-}
-
-// addCalls adds the round, fight and KO calls showing, at the [Round] pos
-// (fs.go:4030-4200).
-func (v *View) addCalls(st *State) {
-	for _, shown := range st.Calls {
-		switch shown.Call {
-		case CallNone:
-		case CallRound:
-			v.addRoundCall(st, shown.Elapsed)
-		default:
-			v.addAnnouncement(v.announcement(shown.Call, st), shown.Elapsed, st.Round, st.WinnerNames)
+			for k := range places {
+				v.addElement(s, &wi.Top, at(k), layer, ticks)
+			}
 		}
 	}
 }
 
-// addAnnouncement adds an announcement: its layers, its picture or text, then
-// its top layer.
-func (v *View) addAnnouncement(a *lifebar.Announcement, elapsed, roundNo int, names []string) {
-	v.addLayers(a.Bg, elapsed)
-	v.addCallBody(a, callText(a.Text.Text, roundNo, names), elapsed)
-	v.addCallElement(&a.Top, elapsed)
-}
-
-// addCallBody adds the picture of a call or, when it has none, text in its
-// font, for the call's displaytime (AnimTextSnd.Draw, common.go:1677-1701).
-func (v *View) addCallBody(a *lifebar.Announcement, text string, elapsed int) {
-	if a.DisplayTime > 0 && elapsed >= a.DisplayTime {
+// addWinIcon adds the icon of a win, and over it the one of a perfect or clutch
+// win.
+func (v *View) addWinIcon(s lifebar.Screen, icons *lifebar.WinIcons, win Win, pos [2]int, layer, ticks int) {
+	v.addElement(s, winIcon(icons, win.Type), pos, layer, ticks)
+	if win.Perfect {
+		v.addElement(s, &icons.Perfect, pos, layer, ticks)
 		return
 	}
-	if drawableElement(&a.Element) {
-		v.addCallElement(&a.Element, elapsed)
-		return
+	if win.Clutch {
+		v.addElement(s, &icons.Clutch, pos, layer, ticks)
 	}
-	if text != "" && a.Text.Font.No >= 0 {
-		v.addCallText(&a.Text, text, elapsed)
-	}
-}
-
-// addLayers adds the layers of a call, in order.
-func (v *View) addLayers(layers []lifebar.Element, elapsed int) {
-	for i := range layers {
-		v.addCallElement(&layers[i], elapsed)
-	}
-}
-
-// addCallElement adds an element of a call at the [Round] pos, on its layer.
-func (v *View) addCallElement(e *lifebar.Element, elapsed int) {
-	s := v.screen()
-	for layer := FirstLayer; layer <= LastLayer; layer++ {
-		v.beginLayer(layer)
-		v.beginOwner(SectionRound, SharedSide)
-		v.addElement(s, e, v.lb.Round.Pos, layer, elapsed)
-	}
-}
-
-// addCallText adds the text of a call at the [Round] pos.
-func (v *View) addCallText(t *lifebar.Text, text string, elapsed int) {
-	v.beginOwner(SectionRound, SharedSide)
-	v.addText(v.screen(), t, v.lb.Round.Pos, text, elapsed)
-}
-
-// announcement is the lifebar's announcement of a call shown but the round
-// call, for a win of the side st.Winner.
-func (v *View) announcement(c Call, st *State) *lifebar.Announcement {
-	r := &v.lb.Round
-	switch c {
-	case CallFight:
-		return &r.Fight
-	case CallWin:
-		return &r.Win[min(max(st.Winner, 0), 1)]
-	case CallDraw:
-		return &r.Draw
-	case CallDKO:
-		return &r.Dko
-	case CallTO:
-		return &r.To
-	}
-	return &r.Ko
-}
-
-// addRoundCall adds the round call as Ikemen GO draws it (fightscreen.go:
-// 4036-4143): the default call's layers, those of the single round call when
-// it is the one, the default call, then the call of the round over it and its
-// top layer. The default call shows its text only when the round's call has
-// none.
-func (v *View) addRoundCall(st *State, elapsed int) {
-	r := &v.lb.Round
-	ref := roundCall(r, st)
-	v.addLayers(r.RoundDefault.Bg, elapsed)
-	if ref == &r.RoundSingle || ref == &r.RoundFinal {
-		v.addLayers(ref.Bg, elapsed)
-	}
-	text := ""
-	if ref == nil || ref.Text.Text == "" {
-		text = callText(r.RoundDefault.Text.Text, st.Round, nil)
-	}
-	v.addCallBody(&r.RoundDefault, text, elapsed)
-	top := &r.RoundDefault.Top
-	if ref != nil {
-		v.addCallBody(ref, callText(ref.Text.Text, st.Round, nil), elapsed)
-		if (ref == &r.RoundSingle || ref == &r.RoundFinal) && drawableElement(&ref.Top) {
-			top = &ref.Top
-		}
-	}
-	v.addCallElement(top, elapsed)
-}
-
-// roundCall is the call of the round over the default one: the single round's
-// in the first round of a match each side wins with one round, else the
-// round's own when the lifebar draws one, else none.
-func roundCall(r *lifebar.Round, st *State) *lifebar.Announcement {
-	if singleRound(st) && (drawable(&r.RoundSingle) || len(r.RoundSingle.Bg) > 0) {
-		return &r.RoundSingle
-	}
-	if finalRound(st) && (drawable(&r.RoundFinal) || len(r.RoundFinal.Bg) > 0) {
-		return &r.RoundFinal
-	}
-	if st.Round >= 1 && st.Round <= len(r.Round) && drawable(&r.Round[st.Round-1]) {
-		return &r.Round[st.Round-1]
-	}
-	return nil
-}
-
-// finalRound reports a round after the first in which both sides are on their
-// decisive round and both have reached their limit of draw games, the game not
-// keeping its rounds (system.go:1997, roundIsFinal): a limit below 0 is never
-// reached.
-func finalRound(st *State) bool {
-	if st.PersistRounds || st.Round <= 1 {
-		return false
-	}
-	for side := range st.WinsNeeded {
-		if !decisive(st, side) {
-			return false
-		}
-		if limit := st.MaxDraws[side]; limit < 0 || st.Draws < limit {
-			return false
-		}
-	}
-	return true
-}
-
-// decisive reports a side that wins the match with its next round
-// (system.go:2537).
-func decisive(st *State, side int) bool {
-	needed := st.WinsNeeded[side]
-	return needed >= 1 && len(st.Wins[side]) >= needed-1
-}
-
-// singleRound reports the first round of a match in which each side needs one
-// round more than it has won at most: both are on their decisive round
-// (system.go:1986, 2536).
-func singleRound(st *State) bool {
-	if st.PersistRounds || st.Round != 1 {
-		return false
-	}
-	return decisive(st, 0) && decisive(st, 1)
-}
-
-// drawableElement reports an element with a sprite or an action.
-func drawableElement(e *lifebar.Element) bool { return e.HasAnim || e.HasSprite }
-
-// drawable reports a call with something to show: a picture, or a text and its
-// font (AnimTextSnd.HasDrawable, common.go:1708).
-func drawable(c *lifebar.Announcement) bool {
-	return drawableElement(&c.Element) || (c.Text.Text != "" && c.Text.Font.No >= 0)
-}
-
-// callText is a call's text, %i standing for the round number and each %s
-// for the next name of the winning team, "" when it has no more.
-func callText(text string, roundNo int, names []string) string {
-	text = strings.ReplaceAll(text, "%i", strconv.Itoa(roundNo))
-	for _, name := range names {
-		text = strings.Replace(text, "%s", name, 1)
-	}
-	return strings.ReplaceAll(text, "%s", "")
 }
 
 // addModeSections adds the sections that show in the game mode of the state, in
@@ -576,104 +416,6 @@ func aiLevelText(m *lifebar.ModeText, level float32) string {
 	}
 	text := strings.Replace(m.Text.Text, "%s", whole+separator+decimals, 1)
 	return strings.Replace(text, "%p", fmt.Sprintf("%.0f", level/8*100), 1)
-}
-
-// CallTimes says when a call shows and when it ends, in ticks from the start
-// the host gives it (the tick its timer reads 0), by Ikemen GO's rules: the call
-// waits its time (round.time, fight.time, ko.time and the 10 ticks a MUGEN
-// lifebar adds to the KO, double KO and time over calls, win.time), then is
-// drawn until `End` says it is over (common.go:1718). length is the ticks it is
-// drawn, -1 when it never ends by itself (the game ends it). The host gives
-// Elapsed to Draw as the ticks since the start less the wait, and stops
-// drawing at length.
-func (v *View) CallTimes(call Call, st *State) (start, length int) {
-	r := &v.lb.Round
-	var ends int
-	switch call {
-	case CallRound:
-		start = r.RoundTime
-		ends = v.endTick(&r.RoundDefault, true, false)
-		if ref := roundCall(r, st); ref != nil {
-			ends = bothEnd(ends, v.endTick(ref, true, false))
-		}
-	case CallFight:
-		start = r.FightTime
-		ends = v.endTick(&r.Fight, true, true)
-		// The call also waits for its sound's time.
-		if ahead := r.FightSndTime - r.FightTime + 1; ends > 0 && ends < ahead {
-			ends = ahead
-		}
-	case CallKO:
-		start = r.KoTime + v.lb.FinishCallDelay()
-		ends = v.endTick(&r.Ko, false, false)
-	case CallDKO:
-		start = r.DkoTime + v.lb.FinishCallDelay()
-		ends = v.endTick(&r.Dko, false, false)
-	case CallTO:
-		start = r.ToTime + v.lb.FinishCallDelay()
-		ends = v.endTick(&r.To, false, false)
-	case CallWin:
-		start = r.WinTime
-		ends = v.endTick(&r.Win[min(max(st.Winner, 0), 1)], false, false)
-	case CallDraw:
-		start = r.WinTime
-		ends = v.endTick(&r.Draw, false, false)
-	default:
-		return 0, 0
-	}
-	if ends < 0 {
-		return start, -1
-	}
-	return start, ends - 1
-}
-
-// bothEnd is the first tick at which two calls have both ended, -1 when one
-// never does.
-func bothEnd(a, b int) int {
-	if a < 0 || b < 0 {
-		return -1
-	}
-	return max(a, b)
-}
-
-// endTick is the first animTime (1 at the first tick of the call) at which
-// AnimTextSnd.End is true for a, -1 when it never is. inf is End's second
-// argument (a held last frame counts as the end), actionFirst whether the game
-// moves the action before it asks (the fight call) or after (the others), which
-// is one tick of difference.
-func (v *View) endTick(a *lifebar.Announcement, inf, actionFirst bool) int {
-	if a.DisplayTime >= 0 {
-		return max(a.DisplayTime, 1)
-	}
-	var frames []air.Frame
-	switch {
-	case a.Element.HasAnim:
-		frames = v.lb.Animations[a.Element.Anim].Frames
-	case a.Element.HasSprite:
-		frames = []air.Frame{{Time: -1}}
-	}
-	if len(frames) == 0 {
-		return 1
-	}
-	late := 1
-	if actionFirst {
-		late = 0
-	}
-	total := 0
-	held := frames[len(frames)-1].Time == -1
-	for i, f := range frames {
-		if i == len(frames)-1 && held {
-			break
-		}
-		total += f.Time
-	}
-	if held {
-		if !inf {
-			return -1
-		}
-		return max(total+late, 1)
-	}
-	return max(total+late, 1)
 }
 
 // addFades adds [Round]'s fade in or fade out over everything drawn, the fade

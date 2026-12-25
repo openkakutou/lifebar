@@ -1044,21 +1044,40 @@ func (r reader) mirrorStartX(posX int, startX float32) float32 {
 	return mirrored
 }
 
-// announcementPrefix is the prefix a side's announcement is read from, as Ikemen
-// GO's readATS(pPre, pre) chooses it (fightscreen.go:3457-3468): the
-// player's own keys when its text, spr or anim is written, otherwise the
-// shared ones. The two sets are never merged.
-func announcementPrefix(k iniKeys, p, pre string) string {
+// written reports a call or a layer of prefix pre: one whose text, spr or anim
+// key is there, whatever its value (sectionExists, fightscreen.go:3457).
+func written(k iniKeys, pre string) bool {
 	for _, key := range []string{"text", "spr", "anim"} {
-		if _, ok := k[p+pre+key]; ok {
-			return p + pre
+		if _, ok := k[pre+key]; ok {
+			return true
 		}
 	}
-	return pre
+	return false
 }
 
-// announcement is Ikemen GO's ReadAnimTextSnd (common.go:1648).
-func (r reader) announcement(k iniKeys, pre string, layerNo int) Announcement {
+// ownOrShared is the prefix a side's part of a call is read from: the side's
+// own when it is written, the shared one otherwise (readATS and readLayout,
+// fightscreen.go:3463-3474). The keys of the two are never merged.
+func ownOrShared(k iniKeys, own, shared string) string {
+	if written(k, own) {
+		return own
+	}
+	return shared
+}
+
+// announcement is Ikemen GO's ReadAnimTextSnd (common.go:1648) and the layers
+// read with it, the bg ones on layer bgLayerNo by default.
+func (r reader) announcement(k iniKeys, pre string, layerNo, bgLayerNo int) Announcement {
+	a := r.callBody(k, pre, layerNo)
+	for i := range announcementLayers {
+		a.addBg(i, r.element(k, layerPrefix(pre, i), bgLayerNo))
+	}
+	a.Top = r.element(k, pre+"top.", layerNo)
+	return a
+}
+
+// callBody is an announcement without its layers.
+func (r reader) callBody(k iniKeys, pre string, layerNo int) Announcement {
 	a := Announcement{
 		Sound:       SoundRef{Group: -1},
 		Text:        text(k, pre, "", layerNo, 0),
@@ -1067,14 +1086,106 @@ func (r reader) announcement(k iniKeys, pre string, layerNo int) Announcement {
 	}
 	k.ints(pre+"snd", &a.Sound.Group, &a.Sound.Number)
 	k.ints(pre+"displaytime", &a.DisplayTime)
+	return a
+}
+
+// layerPrefix is the prefix of the i-th background layer of the call pre.
+func layerPrefix(pre string, i int) string { return fmt.Sprintf("%sbg%d.", pre, i) }
+
+// addBg adds the layer bg i, unless it shows nothing.
+func (a *Announcement) addBg(i int, layer Element) {
+	if !layer.HasAnim && !layer.HasSprite {
+		return
+	}
+	a.Bg = append(a.Bg, layer)
+	if i == 0 {
+		a.HasBg0 = true
+	}
+}
+
+// sideCall is the call name ("win.", "ai.win2."...) of a side: its text, each
+// of its layers and its top come each from the side's own keys or from the
+// shared ones (fightscreen.go:3463-3484, 3516-3518).
+func (r reader) sideCall(k iniKeys, player, name string) Announcement {
+	own := player + name
+	a := r.callBody(k, ownOrShared(k, own, name), resultLayer)
 	for i := range announcementLayers {
-		layer := r.element(k, fmt.Sprintf("%sbg%d.", pre, i), 2)
-		if layer.HasAnim || layer.HasSprite {
-			a.Bg = append(a.Bg, layer)
+		a.addBg(i, r.element(k, ownOrShared(k, layerPrefix(own, i), layerPrefix(name, i)), resultLayer))
+	}
+	a.Top = r.element(k, ownOrShared(k, own+"top.", name+"top."), resultLayer)
+	return a
+}
+
+// resultLayer is the default layer of the win and draw calls and of their
+// layers.
+const resultLayer = 1
+
+// resultCalls are the four calls of a result (name "win", "ai.win" or
+// "ai.lose"), by team size then side, and which ones are written. Those of three
+// and four that are not take the one of two, in Ikemen GO's order: the second
+// side is read last and takes both sides of it (fightscreen.go:3508-3513), which
+// drops a call written for the first side alone.
+func (r reader) resultCalls(k iniKeys, name string) (calls [4][2]Announcement, exists [2][4]bool) {
+	for side := range 2 {
+		player := playerPrefix(side)
+		for size, suffix := range []string{"", "2", "3", "4"} {
+			call := name + suffix + "."
+			found := written(k, player+call) || written(k, call)
+			if size >= 2 && !found {
+				calls[size] = calls[1]
+				exists[side][size] = exists[side][1]
+				continue
+			}
+			exists[side][size] = found
+			calls[size][side] = r.sideCall(k, player, call)
 		}
 	}
-	a.Top = r.element(k, pre+"top.", layerNo)
-	return a
+	return calls, exists
+}
+
+// aiCalls are resultCalls, nil for those not written.
+func (r reader) aiCalls(k iniKeys, name string) (out [4][2]*Announcement) {
+	calls, exists := r.resultCalls(k, name)
+	for size := range calls {
+		for side := range calls[size] {
+			if exists[side][size] {
+				call := calls[size][side]
+				out[size][side] = &call
+			}
+		}
+	}
+	return out
+}
+
+// winTypeCall is readFSBgTextSnd (fightscreen.go:313).
+func (r reader) winTypeCall(k iniKeys, pre string) WinTypeCall {
+	c := WinTypeCall{
+		Text:  text(k, pre+"text.", "", 0, 0),
+		Bg:    r.element(k, pre+"bg.", 0),
+		Sound: SoundRef{Group: -1},
+	}
+	k.ints(pre+"pos", &c.Pos[0], &c.Pos[1])
+	k.ints(pre+"time", &c.Time)
+	k.ints(pre+"displaytime", &c.DisplayTime)
+	k.ints(pre+"snd", &c.Sound.Group, &c.Sound.Number)
+	c.SndTime = c.Time
+	k.ints(pre+"sndtime", &c.SndTime)
+	return c
+}
+
+func (r reader) winTypeCalls(k iniKeys, player string) WinTypeCalls {
+	return WinTypeCalls{
+		Normal:   r.winTypeCall(k, player+"n."),
+		Special:  r.winTypeCall(k, player+"s."),
+		Hyper:    r.winTypeCall(k, player+"h."),
+		Cheese:   r.winTypeCall(k, player+"c."),
+		Time:     r.winTypeCall(k, player+"t."),
+		Throw:    r.winTypeCall(k, player+"throw."),
+		Suicide:  r.winTypeCall(k, player+"suicide."),
+		Teammate: r.winTypeCall(k, player+"teammate."),
+		Perfect:  r.winTypeCall(k, player+"perfect."),
+		Clutch:   r.winTypeCall(k, player+"clutch."),
+	}
 }
 
 // announcementLayers is how many background layers an announcement reads,
@@ -1096,36 +1207,40 @@ func (r reader) round(k iniKeys) Round {
 	ro.RoundSndTime = ro.RoundTime
 	k.ints("round.sndtime", &ro.RoundSndTime)
 	for i := range ro.Round {
-		ro.Round[i] = r.announcement(k, fmt.Sprintf("round%d.", i+1), 2)
+		ro.Round[i] = r.announcement(k, fmt.Sprintf("round%d.", i+1), 2, 2)
 	}
-	ro.RoundDefault = r.announcement(k, "round.default.", 2)
-	ro.RoundSingle = r.announcement(k, "round.single.", 2)
-	ro.RoundFinal = r.announcement(k, "round.final.", 2)
+	ro.RoundDefault = r.announcement(k, "round.default.", 2, 2)
+	ro.RoundSingle = r.announcement(k, "round.single.", 2, 2)
+	ro.RoundFinal = r.announcement(k, "round.final.", 2, 2)
 
 	k.ints("fight.time", &ro.FightTime)
 	ro.FightSndTime = ro.FightTime
 	k.ints("fight.sndtime", &ro.FightSndTime)
-	ro.Fight = r.announcement(k, "fight.", 2)
+	ro.Fight = r.announcement(k, "fight.", 2, 2)
 	k.ints("ctrl.time", &ro.CtrlTime)
 	ro.CtrlTime = max(1, ro.CtrlTime)
 
 	k.ints("ko.time", &ro.KoTime)
 	ro.KoSndTime = ro.KoTime
 	k.ints("ko.sndtime", &ro.KoSndTime)
-	ro.Ko = r.announcement(k, "ko.", 1)
+	ro.Ko = r.announcement(k, "ko.", 1, 2)
 	ro.DkoTime, ro.DkoSndTime = ro.KoTime, ro.KoSndTime
 	k.ints("dko.time", &ro.DkoTime)
 	k.ints("dko.sndtime", &ro.DkoSndTime)
 	k.flag("dko.showdraw", &ro.DkoShowDraw)
-	ro.Dko = r.announcement(k, "dko.", 1)
+	ro.Dko = r.announcement(k, "dko.", 1, 2)
 	ro.ToTime, ro.ToSndTime = ro.KoTime, ro.KoSndTime
 	k.ints("to.time", &ro.ToTime)
 	k.ints("to.sndtime", &ro.ToSndTime)
-	ro.To = r.announcement(k, "to.", 1)
-	ro.Draw = r.announcement(k, "draw.", 1)
-	for i := range ro.Win {
-		pre := announcementPrefix(k, playerPrefix(i), "win.")
-		ro.Win[i] = r.announcement(k, pre, 1)
+	ro.To = r.announcement(k, "to.", 1, 2)
+	ro.Draw = r.announcement(k, "draw.", resultLayer, resultLayer)
+	wins, _ := r.resultCalls(k, "win")
+	ro.Win = wins[0]
+	copy(ro.WinTeam[:], wins[1:])
+	ro.AIWin = r.aiCalls(k, "ai.win")
+	ro.AILose = r.aiCalls(k, "ai.lose")
+	for i := range ro.WinTypes {
+		ro.WinTypes[i] = r.winTypeCalls(k, playerPrefix(i))
 	}
 
 	k.ints("slow.time", &ro.SlowTime)

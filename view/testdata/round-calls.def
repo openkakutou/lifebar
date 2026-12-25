@@ -1,0 +1,117 @@
+; A lifebar written for the tests of the round's calls: every kind of call, with
+; layers that move so that the tick each one is at shows.
+[Info]
+localcoord = 320,240
+
+[Files]
+sff = fight.sff
+
+[Round]
+pos = 1,2
+ctrl.time = 8
+callfight.time = 6
+round.time = 2
+round.sndtime = 1
+round.default.text = "Round %i"
+round.default.font = 2,0,0
+round.default.offset = 160,100
+round.default.displaytime = 9
+round.default.snd = 0,0
+round.default.bg0.anim = 20
+round.default.top.anim = 21
+round2.snd = 0,2
+round2.displaytime = 12
+round.single.text = "Only\nround"
+round.single.font = 2,0,0
+round.single.snd = 0,9
+round.single.bg0.spr = 6,0
+round.single.bg0.layerno = 1
+round.final.text = "Final"
+round.final.font = 2,0,0
+round.final.bg1.spr = 7,0
+round.final.top.spr = 8,0
+
+fight.time = 3
+fight.sndtime = 5
+fight.text = "Fight"
+fight.font = 2,0,0
+fight.displaytime = 7
+fight.snd = 1,0
+fight.bg1.anim = 20
+
+ko.time = 4
+ko.sndtime = 2
+ko.anim = 22
+ko.snd = 2,0
+ko.bg0.anim = 20
+ko.top.anim = 21
+dko.text = "Double K.O."
+dko.font = 2,0,0
+dko.displaytime = 10
+dko.snd = 2,1
+dko.showdraw = 1
+to.spr = 12,0
+to.snd = 2,2
+to.bg3.anim = 20
+
+over.waittime = 12
+win.time = 8
+win.sndtime = 3
+win.text = "%s Wins"
+win.font = 2,0,0
+win.snd = 3,0
+win.displaytime = 25
+win.bg0.anim = 20
+win.top.anim = 21
+p1.win.text = "%d: %s!"
+p1.win.font = 2,0,1
+p1.win.displaytime = 30
+p1.win.snd = 3,1
+win2.text = "%s and %s Win"
+win2.font = 2,0,0
+win2.displaytime = 15
+ai.win.text = "%s, continue?"
+ai.win.font = 2,0,0
+ai.win.displaytime = 15
+ai.win.snd = 3,9
+p1.ai.lose.spr = 9,0
+p1.ai.lose.displaytime = 15
+draw.text = "Draw"
+draw.font = 2,0,0
+draw.displaytime = 15
+draw.bg0.anim = 20
+
+p1.perfect.pos = 30,40
+p1.perfect.bg.anim = 21
+p1.perfect.text.text = "Perfect"
+p1.perfect.text.font = 2,0,1
+p1.perfect.time = 10
+p1.perfect.displaytime = 12
+p1.perfect.snd = 4,0
+p1.perfect.sndtime = 6
+p1.s.bg.spr = 9,0
+p1.s.displaytime = 11
+p2.clutch.text.text = "Clutch"
+p2.clutch.text.font = 2,0,-1
+p2.clutch.text.layerno = 2
+p2.clutch.displaytime = 40
+p2.clutch.snd = 4,1
+p2.teammate.bg.anim = 20
+p2.teammate.time = 12
+p2.teammate.displaytime = 40
+
+[Begin Action 20]
+7,0, 0,0, 5
+7,0, 1,0, 5
+7,0, 2,0, 5
+7,0, 3,0, 5
+7,0, 4,0, -1
+
+[Begin Action 21]
+10,0, 0,0, 3
+10,0, 0,1, 3
+
+[Begin Action 22]
+6,0, 0,0, 4
+6,0, 0,9, 4
+6,0, 0,18, 4

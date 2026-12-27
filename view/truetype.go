@@ -20,7 +20,7 @@ type trueType struct {
 }
 
 // loadTrueType is LoadFntTtf (util_desktop.go:29-58): the .ttf at the height
-// [Files] gives, else the one of the .def. nil when the file cannot be drawn.
+// [Files] gives, else (none, 0 or -1) the one of the .def. nil when the file cannot be drawn.
 func loadTrueType(file lifebar.FontFile, fsys fs.FS) *font {
 	data, err := fs.ReadFile(fsys, file.TrueTypePath)
 	if err != nil {
@@ -31,7 +31,7 @@ func loadTrueType(file lifebar.FontFile, fsys fs.FS) *font {
 		return nil
 	}
 	height := file.Height
-	if height == 0 {
+	if height == 0 || height == -1 {
 		height = file.V2.Size.Y
 	}
 	if height <= 0 {

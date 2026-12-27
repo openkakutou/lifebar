@@ -138,3 +138,11 @@ func TestTrueTypeFont_WithoutAUsableFileIsNotDrawn(t *testing.T) {
 		}
 	}
 }
+
+// A height of -1 is the .def's, like none (LoadFntTtf, v1.0.0, util_desktop.go:44-48).
+func TestTrueTypeFont_AHeightOfMinusOneIsTheOneOfItsDef(t *testing.T) {
+	f := trueTypeView(t, -1, trueTypeFiles()).fonts[1]
+	if f == nil || f.trueType == nil || f.trueType.height != 36 {
+		t.Errorf("font = %+v, want the TrueType one, 36 high", f)
+	}
+}

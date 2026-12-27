@@ -34,7 +34,8 @@ type Screen struct {
 	// factor on the size of the texts (see TextScale).
 	fntScale float64
 
-	game, pixels [2]float64
+	game, pixels    [2]float64
+	localcoordWidth int
 }
 
 // TextScale multiplies a font's own size into game units, where Scale does for
@@ -72,7 +73,23 @@ func (lb *Lifebar) Screen(game, pixels [2]int) Screen {
 		PortraitScale: localW / viewport43 * calcScale,
 		game:          gameSize,
 		pixels:        [2]float64{float64(pixels[0]), float64(pixels[1])},
+
+		localcoordWidth: localcoord[0],
 	}
+}
+
+// Window is where a layout's window (its x, y, width and height, in lifebar
+// units) lands in the view: on both axes at the ratio of the view's width to the
+// lifebar's, from the view's top left corner, not moved by the lifebar's offset
+// (Layout.calcLBRect, common.go:1226-1242, v1.0.0).
+//
+// The view is the fight's. Ikemen GO measures from the corner of its own window
+// instead, and squeezes the height, when the fight does not fill it (4:3 in
+// 16:9): the portraits of a lifebar are then cut where they are not. That is not
+// copied: the window lands here as in a fight that fills the screen.
+func (s Screen) Window(window [4]int) Rect {
+	perUnit := s.pixels[0] / float64(s.localcoordWidth)
+	return Rect{X: float64(window[0]) * perUnit, Y: float64(window[1]) * perUnit, W: float64(window[2]) * perUnit, H: float64(window[3]) * perUnit}
 }
 
 // viewportWidth is the width of getViewport (system.go:584): the part of a

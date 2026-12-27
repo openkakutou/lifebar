@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The TrueType fonts of a lifebar are drawn, as Ikemen GO v1.0.0 draws them (decision `014`): the names and the timer that showed in the built-in font, too large, are in the lifebar's own. A host has nothing to change: they are `OpGlyph` ops, and `GlyphPixels` gives their pictures, which have more pixels than the op's box.
+- `FontFile.TrueTypePath`: the `.ttf` a TrueType font names, found by `LoadFiles`.
+
+### Fixed
+- A portrait is cut to its `face.window` (and `teammate.face.window`): it was drawn whole.
+- The palette effect of a timer counter starts when the counter takes over, as Ikemen GO steps it: the pulse of the last ten seconds followed the ticks of the round.
+
 ## [0.26.0] - 2026-12-25
 
 ### Added

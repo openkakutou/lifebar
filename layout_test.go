@@ -40,6 +40,23 @@ func TestScreen_ScalesAndOffsetsALifebarOnA16By9Game(t *testing.T) {
 	approx(t, "PortraitScale", s.PortraitScale, 4.0/3)
 }
 
+// calcLBRect (v1.0.0, common.go:1226-1242) multiplies both axes by the width of the
+// screen over the lifebar's, with no offset: in a 4:3 fight and in a 16:9 one.
+func TestScreen_WindowIsAtTheRatioOfTheWidths(t *testing.T) {
+	lb := Lifebar{Localcoord: [2]int{1280, 720}}
+	for _, c := range []struct {
+		game, pixels [2]int
+		want         Rect
+	}{
+		{[2]int{320, 240}, [2]int{960, 720}, Rect{X: 862.5, Y: 12, W: 97.5, H: 36}},
+		{[2]int{427, 240}, [2]int{1280, 720}, Rect{X: 1150, Y: 16, W: 130, H: 48}},
+	} {
+		if got := lb.Screen(c.game, c.pixels).Window([4]int{1150, 16, 130, 48}); got != c.want {
+			t.Errorf("game %v: window = %+v, want %+v", c.game, got, c.want)
+		}
+	}
+}
+
 func TestScreen_FallsBackTo320By240WhenSizesAreZero(t *testing.T) {
 	lb := Lifebar{}
 	s := lb.Screen([2]int{}, [2]int{})

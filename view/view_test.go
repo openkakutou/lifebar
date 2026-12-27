@@ -32,7 +32,7 @@ func stepTo(v *View, tick int, health, lifeMax [2]int) {
 		sf.count = 1
 		sf.bars[0].health, sf.bars[0].lifeMax = health[side], lifeMax[side]
 	}
-	v.step(tick, &v.fr)
+	v.step(tick, &v.fr, NoTimeLimit)
 }
 
 func sprite(group, image int, x, y, w, h float32) Op {

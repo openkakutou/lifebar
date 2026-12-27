@@ -202,7 +202,7 @@ func (v *View) addFaces(ticks int, faces *Faces) {
 }
 
 // addFace adds portrait at pos, on layer when its layout says so, unless the
-// fighter has no portrait.
+// fighter has no portrait, cut to its layout's window when it has one.
 func (v *View) addFace(s lifebar.Screen, faces *Faces, portrait int, lay lifebar.Layout, pos [2]int, layer int) {
 	face := faces[portrait]
 	if face.Size == [2]int{} || lay.LayerNo != layer {
@@ -219,7 +219,13 @@ func (v *View) addFace(s lifebar.Screen, faces *Faces, portrait int, lay lifebar
 	lay.Scale[0] *= factor
 	lay.Scale[1] *= factor
 	p := s.Place(lifebar.Element{HasSprite: true, Layout: lay}, air.Frame{}, lifebar.SpriteBox{Axis: face.Axis, Size: face.Size}, pos)
+	if lay.HasWindow {
+		v.addClip(s.Window(lay.Window))
+	}
 	v.out.Ops = append(v.out.Ops, Op{Kind: OpFace, Face: portrait, X: float32(p.X), Y: float32(p.Y), W: float32(p.W), H: float32(p.H), FlipX: p.FlipX})
+	if lay.HasWindow {
+		v.out.Ops = append(v.out.Ops, Op{Kind: OpNoClip})
+	}
 }
 
 // addTeammateFaces adds a Turns side's waiting members (FightScreenFace.

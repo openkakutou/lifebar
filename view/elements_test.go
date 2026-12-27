@@ -68,6 +68,24 @@ func TestAddFaces_KeepsThePortraitSizeUnderALifebarOfAnotherLocalcoord(t *testin
 	})
 }
 
+// Ikemen GO draws a portrait in its layout's window (FightScreenFace.draw, v1.0.0,
+// fightscreen.go:1899-1900; calcLBRect, common.go:1226-1242): on a 1280x720
+// lifebar, 0,16 to 130,64 is a quarter of that on the view.
+func TestAddFaces_CutsAPortraitToItsWindow(t *testing.T) {
+	v := fullView(t)
+	v.lb.Localcoord = [2]int{1280, 720}
+	v.lb.Face[0].FaceLayout.HasWindow = true
+	v.lb.Face[0].FaceLayout.Window = [4]int{0, 16, 130, 48}
+	v.fr = oneOnOneFrame(v, [2]int{1000, 1000})
+	v.addFaces(0, &Faces{portrait, portrait})
+	equalOps(t, v.out.Ops, []Op{
+		{Kind: OpClip, X: 0, Y: 4, W: 32.5, H: 12},
+		{Kind: OpFace, Face: 0, X: -17.5, Y: -71.5, W: 57, H: 103},
+		{Kind: OpNoClip},
+		{Kind: OpFace, Face: 1, X: 47.5, Y: -71.5, W: 57, H: 103},
+	})
+}
+
 // A fighter without a portrait draws none, its other face layers stay.
 func TestAddFaces_SkipsAFighterWithoutAPortrait(t *testing.T) {
 	v := fullView(t)

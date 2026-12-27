@@ -228,6 +228,7 @@ type View struct {
 	fr     frame
 	health [MaxPlayers]int
 	tick   int
+	timer  timerClock
 	placed []placed
 	// live are the stacks of messages, kept to reuse their memory.
 	live [2][]liveMessage
@@ -295,18 +296,21 @@ func (v *View) HasCalls() bool {
 }
 
 // GlyphPixels is the pixels of the glyph of r in bank of lifebar font font,
-// W x H straight-alpha RGBA, the page's way to resolve an OpGlyph. ok is false
-// for a font that did not load or a glyph it lacks.
+// W x H straight-alpha RGBA, the page's way to resolve an OpGlyph: a picture to
+// stretch over the op's box, whose size it says nothing of (a TrueType glyph has
+// several pixels for each of its own). ok is false for a font that did not load
+// or a glyph it lacks.
 func (v *View) GlyphPixels(font, bank int, r rune) (pixels []color.RGBA, w, h int, ok bool) {
 	f := v.fonts[font]
 	if f == nil {
 		return nil, 0, 0, false
 	}
-	g := f.bank(bank)[r]
-	if g == nil {
+	g := f.glyph(bank, r)
+	if g == nil || g.pixels == nil {
 		return nil, 0, 0, false
 	}
-	return g.pixels, g.w, g.h, true
+	w, h = g.pixelSize()
+	return g.pixels, w, h, true
 }
 
 // SpritePixels is the pixels of sprite group, image of the lifebar's sheet,
@@ -322,7 +326,8 @@ func (v *View) SpritePixels(fsys fs.FS, group, image int) (pixels []color.RGBA, 
 	return sff.ResolveSpritePixels(bytes.NewReader(data), group, image, nil)
 }
 
-// Reset makes the next Draw start the meters again, as a new match does.
+// Reset makes the next Draw start the meters and the timer's counters again, as a
+// new match does.
 func (v *View) Reset() { v.tick = -1 }
 
 // screen is where the lifebar lands in the 320x240 view (Ikemen GO's
@@ -340,7 +345,7 @@ func (v *View) screen() lifebar.Screen {
 // freezes when a fighter's life drops, as Ikemen GO's does on a hit.
 func (v *View) Draw(l *List, s *State, tick int) {
 	v.collect(s)
-	v.step(tick, &v.fr)
+	v.step(tick, &v.fr, s.Seconds)
 	v.paint(l, tick, &v.fr, s.Seconds)
 	v.addFaces(tick, &s.Faces)
 	v.addWinIcons(s, tick)
@@ -352,14 +357,16 @@ func (v *View) Draw(l *List, s *State, tick int) {
 	v.out.endLayers()
 }
 
-// step advances the life meters once per simulated tick since the last call;
-// a tick going back means a new round, which starts full.
-func (v *View) step(tick int, fr *frame) {
+// step advances the life meters and the timer's counter once per simulated tick
+// since the last call; a tick going back means a new round, where the meters start
+// full and the counters go on.
+func (v *View) step(tick int, fr *frame, seconds int) {
 	if tick == v.tick {
 		return
 	}
 	steps := 1
-	if tick < v.tick || v.tick < 0 {
+	first := v.tick < 0
+	if tick < v.tick || first {
 		for i := range fr.meters {
 			fr.meters[i] = lifebar.NewMeter()
 			v.health[i] = fr.healthOf(i)
@@ -370,6 +377,13 @@ func (v *View) step(tick int, fr *frame) {
 	for range steps {
 		v.stepMeters(fr)
 	}
+	shown, count := shownCounter(&v.lb.Time, seconds), 1+len(v.lb.Time.CounterVariants)
+	if first {
+		v.timer.start(tick, shown, count)
+	} else {
+		v.timer.step(steps, shown, count)
+	}
+	fr.timerAge = v.timer.age()
 	v.tick = tick
 }
 
@@ -401,7 +415,7 @@ const sampleSeconds = 99
 // Sample fills l with the lifebar as a preview shows it: both life bars full,
 // the power bars empty, ticks into the animations.
 func (v *View) Sample(l *List, ticks int) {
-	var fr frame
+	fr := frame{timerAge: ticks}
 	for side := range fr.sides {
 		sf := &fr.sides[side]
 		sf.layout = v.layoutOf(Team{})
@@ -732,9 +746,7 @@ func (v *View) endBlend(begun bool) {
 }
 
 // addTexts adds the names and the timer where the lifebar places them, in the
-// lifebar's own font, else the built-in one. The timer prints the seconds left
-// as they are, "o" without a time limit (FightScreenTime.draw, fightscreen.go:
-// 2436-2441).
+// lifebar's own font, else the built-in one.
 func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds, ticks int) {
 	for side := range fr.sides {
 		sf := &fr.sides[side]
@@ -753,17 +765,7 @@ func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds, ticks int) {
 			}
 		}
 	}
-	if v.lb.Time.Counter.Font.No >= 0 {
-		v.beginOwner(SectionTime, SharedSide)
-		timer := "o"
-		points := math.MaxInt // the highest counterN. shows without a time limit
-		if seconds != NoTimeLimit {
-			timer = strconv.Itoa(seconds)
-			points = seconds
-		}
-		counter := lifebar.PickTextPoints(v.lb.Time.Counter, v.lb.Time.CounterVariants, points)
-		v.addText(s, &counter, v.lb.Time.Pos, timer, ticks)
-	}
+	v.addTimer(s, seconds, fr.timerAge)
 }
 
 // beginLayer says that the ops added from now on are on layer, until the next
@@ -858,12 +860,13 @@ type FontInfo struct {
 	StandIn bool `json:"standIn"`
 }
 
-// Fonts lists the fonts the view can draw, in order of number. A font that
-// failed to load, or a TrueType font, is not in it (see decision 006).
+// Fonts lists the bitmap fonts the view can draw, in order of number. A font that
+// failed to load is not in it, nor is a TrueType font, which has no cell and no
+// banks to show (see decision 014).
 func (v *View) Fonts() []FontInfo {
 	out := make([]FontInfo, 0, len(v.fonts))
 	for number, f := range v.fonts {
-		if f == nil {
+		if f == nil || f.trueType != nil {
 			continue
 		}
 		out = append(out, FontInfo{
@@ -886,10 +889,10 @@ type SampleGlyph struct {
 // FontSample lays text out in bank of font font as the lifebar prints it (one
 // line, left aligned, scale 1) and answers where each glyph goes and the size
 // of the whole. A character the font lacks is a space. ok is false for a font
-// that is not drawn.
+// that is not drawn, and for a TrueType font.
 func (v *View) FontSample(font, bank int, text string) (glyphs []SampleGlyph, width, height int, ok bool) {
 	f := v.fonts[font]
-	if f == nil {
+	if f == nil || f.trueType != nil {
 		return nil, 0, 0, false
 	}
 	placed := f.layout(text, bank, 1, 0, 0, 1, 1, nil)

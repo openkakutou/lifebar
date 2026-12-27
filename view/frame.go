@@ -42,6 +42,8 @@ type sideFrame struct {
 type frame struct {
 	sides  [2]sideFrame
 	meters [MaxPlayers]lifebar.Meter
+	// timerAge is how many ticks the timer's counter has been stepped.
+	timerAge int
 }
 
 // healthOf is the life of the fighter in slot.

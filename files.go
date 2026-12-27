@@ -47,6 +47,11 @@ type FontFile struct {
 	// SpritePath is the sprite file of a bitmap v2 font, found as the font's
 	// LoadFntSff does; empty for any other font.
 	SpritePath string
+	// TrueTypePath is the .ttf of a TrueType font, found as the font's LoadFntTtf
+	// does; empty for any other font and when no folder holds it. That is no
+	// error: Ikemen GO then looks among the fonts of the player's system
+	// (util_desktop.go:29-40, v1.0.0), which a file system does not show.
+	TrueTypePath string
 	// V1 is set for a .fnt file.
 	V1 *fnt.Font
 	// V2 is set for any other extension, with its sprites for a bitmap font.
@@ -304,6 +309,10 @@ func (l *fileLoader) font(number int, entry Font) (FontFile, bool) {
 		return FontFile{}, false
 	}
 	font.V2 = v2
+	if v2.Type == "truetype" {
+		folders := append([]string{path.Dir(found)}, l.roots...)
+		font.TrueTypePath, _ = l.search(cleanName(v2.File), "font", folders)
+	}
 	return font, true
 }
 

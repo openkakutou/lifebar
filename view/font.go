@@ -18,11 +18,23 @@ type glyph struct {
 	pixels     []color.RGBA
 	w, h       int
 	offX, offY int
+	// advance is how far the next glyph of a TrueType font is; a bitmap font
+	// advances by w.
+	advance int
+	// detail is how many rows and columns of pixels stand for one of w and h
+	// (0 counts as 1): see smoothed.
+	detail int
+}
+
+// pixelSize is the width and height of pixels.
+func (g *glyph) pixelSize() (w, h int) {
+	detail := max(g.detail, 1)
+	return g.w * detail, g.h * detail
 }
 
 // font is a loaded bitmap font laid out as Ikemen GO's Fnt.DrawText does
-// (src/font.go @ 54d4148a). A TrueType font is not one: it has no glyph here,
-// so its texts print in the built-in font (see decision 006).
+// (src/font.go @ 54d4148a), or a TrueType font, laid out as DrawTtf does (see
+// trueType).
 type font struct {
 	size, spacing, offset [2]int
 	// banks[b][r] is the glyph of r in bank b; bank 0 always exists.
@@ -34,6 +46,8 @@ type font struct {
 	// standIn is a font of the library's own that draws for one of the game's
 	// (see standin.go).
 	standIn bool
+	// trueType draws the font when it is a TrueType one, which has no banks.
+	trueType *trueType
 }
 
 // placed is one glyph to draw: its top-left corner, before scaling the
@@ -47,8 +61,9 @@ type placed struct {
 func point(p fnt.Point) [2]int { return [2]int{p.X, p.Y} }
 
 // loadFont builds the font a [Files] entry loaded, nil when it has no glyph to
-// draw (a TrueType font, or a bitmap font without palette bank). fsys gives
-// the sprite file of a v2 font, found by lifebar.LoadFiles.
+// draw (a TrueType font whose file is not there, or a bitmap font without palette
+// bank). fsys gives the sprite or .ttf file of a v2 font, found by
+// lifebar.LoadFiles.
 func loadFont(file lifebar.FontFile, fsys fs.FS) *font {
 	if file.Engine != "" {
 		return standIn(file.Engine)
@@ -56,7 +71,10 @@ func loadFont(file lifebar.FontFile, fsys fs.FS) *font {
 	if file.V1 != nil {
 		return fontV1(file.V1)
 	}
-	if file.V2 == nil || file.V2.Type == "truetype" || file.SpritePath == "" {
+	if file.TrueTypePath != "" {
+		return loadTrueType(file, fsys)
+	}
+	if file.V2 == nil || file.SpritePath == "" {
 		return nil
 	}
 	data, err := fs.ReadFile(fsys, file.SpritePath)
@@ -239,6 +257,9 @@ func (f *font) measure(text string, widths, known map[rune]*glyph) int {
 // baseline, the glyphs' top being Size.y-1 above it; unknown characters are
 // spaces. The vertical scale is the one of y and of the glyphs' heights.
 func (f *font) layout(text string, b, align int, x, y, scaleX, scaleY float64, dst []placed) []placed {
+	if f.trueType != nil {
+		return f.trueType.layout(text, align, x+float64(f.offset[0])*scaleX, y, scaleX, scaleY, dst)
+	}
 	x += float64(f.offset[0]) * scaleX
 	y += float64(f.offset[1]-f.size[1]+1) * scaleY
 	dst = dst[:0]
@@ -271,9 +292,20 @@ func (f *font) layout(text string, b, align int, x, y, scaleX, scaleY float64, d
 // width is Fnt.TextWidth of text in bank b, in glyph pixels (a sprite-bank font
 // measures in bank 0).
 func (f *font) width(text string, b int) int {
+	if f.trueType != nil {
+		return f.trueType.width(text)
+	}
 	widths := f.bank(b)
 	if f.spriteBanks {
 		widths = f.banks[0]
 	}
 	return f.measure(text, widths, nil)
+}
+
+// glyph is the glyph of r in bank b, nil when the font has none.
+func (f *font) glyph(b int, r rune) *glyph {
+	if f.trueType != nil {
+		return f.trueType.glyph(r)
+	}
+	return f.bank(b)[r]
 }

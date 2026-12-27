@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-27
+
 ### Added
 - The TrueType fonts of a lifebar are drawn, as Ikemen GO v1.0.0 draws them (decision `014`): the names and the timer that showed in the built-in font, too large, are in the lifebar's own. A host has nothing to change: they are `OpGlyph` ops, and `GlyphPixels` gives their pictures, which have more pixels than the op's box.
 - `FontFile.TrueTypePath`: the `.ttf` a TrueType font names, found by `LoadFiles`.

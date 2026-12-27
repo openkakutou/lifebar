@@ -14,6 +14,8 @@ status: accepted
 - **A `.ttf` no folder holds is not reported**: Ikemen GO then looks in the fonts of the player's system. The texts stay in the built-in font.
 - `Fonts` and `FontSample` keep to bitmap fonts: they describe a cell and banks.
 
+**A difference left:** Ikemen GO gives the text's shader the width of the game cut to a whole number (`UpdateResolution(int(sys.gameWidth), ...)`, `font.go:697-699`), so its TrueType letters are spread by a few thousandths of the screen's width from the left edge: 2.5 pixels at x = 848 in the 960 pixels of a 4:3 fight in a 1280x720 window, 0.2 at x = 75 (PROJECT_M). Heights are equal. Not copied: it is a rounding that depends on the player's window.
+
 **Rejected alternatives:**
 - *An op that says "smooth":* four painters (the game's two, the viewer's, the editor's) would each have to learn it.
 - *A text op the page draws with its own font engine:* its letters are not those of `golang/freetype`, and the native game has no such engine.

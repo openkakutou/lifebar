@@ -68,6 +68,28 @@ func TestAddFaces_KeepsThePortraitSizeUnderALifebarOfAnotherLocalcoord(t *testin
 	})
 }
 
+// The names come after the portraits and their plates, layer by layer
+// (FightScreen.draw, v1.0.0, fightscreen.go:5725-5774): a lifebar writes them on
+// the plate it gives as the background of the portrait.
+func TestDraw_WritesTheNamesOverThePlatesOfThePortraits(t *testing.T) {
+	v := fullView(t)
+	v.fonts[1] = numFont(t)
+	var list List
+	v.Draw(&list, &State{}, 1)
+	lastPlate, firstName := -1, -1
+	for _, run := range list.Owners {
+		if run.Section == SectionFace {
+			lastPlate = max(lastPlate, run.To)
+		}
+		if run.Section == SectionName && firstName < 0 {
+			firstName = run.From
+		}
+	}
+	if lastPlate < 0 || firstName < lastPlate {
+		t.Errorf("the names start at op %d, the portraits end at %d", firstName, lastPlate)
+	}
+}
+
 // Ikemen GO draws a portrait in its layout's window (FightScreenFace.draw, v1.0.0,
 // fightscreen.go:1899-1900; calcLBRect, common.go:1226-1242): on a 1280x720
 // lifebar, 0,16 to 130,64 is a quarter of that on the view.

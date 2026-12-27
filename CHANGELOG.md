@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `FontFile.TrueTypePath`: the `.ttf` a TrueType font names, found by `LoadFiles`.
 
 ### Fixed
+- The names and the timer are drawn over the plates of the portraits (`[Face]` `bg0`...), as in Ikemen GO: a plate hid the name written on it.
 - A portrait is cut to its `face.window` (and `teammate.face.window`): it was drawn whole.
 - The palette effect of a timer counter starts when the counter takes over, as Ikemen GO steps it: the pulse of the last ten seconds followed the ticks of the round.
 

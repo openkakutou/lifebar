@@ -69,7 +69,7 @@ func gaugeFrame(v *View, guard, stun Gauge) frame {
 // paintOf is the ops of the bars of fr.
 func paintOf(v *View, fr *frame) []Op {
 	var l List
-	v.paint(&l, 0, fr, 50)
+	paintWithoutFaces(v, &l, 0, fr, 50)
 	return l.Ops
 }
 
@@ -150,7 +150,7 @@ func TestPaint_PrintsAGaugesValueAndShowsItsWarningWithinTheRange(t *testing.T) 
 		t.Run(c.name, func(t *testing.T) {
 			fr := gaugeFrame(v, Gauge{On: true, Points: c.points, Max: 100}, Gauge{})
 			var l List
-			v.paint(&l, 0, &fr, 50)
+			paintWithoutFaces(v, &l, 0, &fr, 50)
 			if got := l.Texts[0]; got != itoa(c.points)+" of "+itoa(c.points) {
 				t.Errorf("value text = %q", got)
 			}
@@ -212,7 +212,7 @@ func TestPaint_DrawsTheRedLifeBetweenTheFrontFillAndTheRedLife(t *testing.T) {
 	fr.sides[0].bars[0].redLife, fr.sides[0].bars[0].redOn = 750, true
 	fr.meters[0], fr.meters[1] = lifebar.Meter{Top: 0.5, Mid: 1}, lifebar.Meter{Top: 1, Mid: 1}
 	var l List
-	v.paint(&l, 0, &fr, 50)
+	paintWithoutFaces(v, &l, 0, &fr, 50)
 	equalOps(t, l.Ops[:8], []Op{
 		sprite(1, 0, 8, 8, 132, 12),
 		clip(42, 32), sprite(3, 0, 10, 10, 128, 8),
@@ -229,7 +229,7 @@ func TestPaint_DrawsNoRedLifeUnlessTheFighterHasIt(t *testing.T) {
 	fr.sides[0].bars[0].redLife = 750
 	fr.meters[0], fr.meters[1] = lifebar.Meter{Top: 0.5, Mid: 1}, lifebar.Meter{Top: 1, Mid: 1}
 	var l List
-	v.paint(&l, 0, &fr, 50)
+	paintWithoutFaces(v, &l, 0, &fr, 50)
 	equalOps(t, l.Ops[:6], []Op{
 		sprite(1, 0, 8, 8, 132, 12),
 		clip(10, 64), sprite(3, 0, 10, 10, 128, 8),
@@ -247,7 +247,7 @@ func TestPaint_PrintsTheRedLifeValue(t *testing.T) {
 	fr.sides[0].bars[0].redLife, fr.sides[0].bars[0].redOn = 750, true
 	fr.meters[0], fr.meters[1] = lifebar.Meter{Top: 0.5, Mid: 1}, lifebar.Meter{Top: 1, Mid: 1}
 	var l List
-	v.paint(&l, 0, &fr, 50)
+	paintWithoutFaces(v, &l, 0, &fr, 50)
 	if l.Texts[0] != "750/75" {
 		t.Errorf("red value = %q, want 750/75", l.Texts[0])
 	}

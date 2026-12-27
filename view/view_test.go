@@ -89,7 +89,7 @@ func TestPaint_ClipsTheFillsToLifeAndPower(t *testing.T) {
 	fr := oneOnOneFrame(v, [2]int{})
 	fr.meters[0], fr.meters[1] = half, half
 	fr.sides[0].bars[0].power, fr.sides[1].bars[0].power = power, power
-	v.paint(&l, 0, &fr, 50)
+	paintWithoutFaces(v, &l, 0, &fr, 50)
 	var got []Op
 	for _, op := range l.Ops {
 		if op.Kind == OpClip {
@@ -114,7 +114,7 @@ func TestPaint_ScalesTheFillsOfAScaleFillLifeBar(t *testing.T) {
 	v.lb.Life[0].ScaleFill = true
 	fr := oneOnOneFrame(v, [2]int{})
 	fr.meters[0] = lifebar.Meter{Top: 0.5, Mid: 1}
-	v.paint(&l, 0, &fr, 50)
+	paintWithoutFaces(v, &l, 0, &fr, 50)
 	equalOps(t, l.Ops[:6], []Op{
 		sprite(1, 0, 8, 8, 132, 12), clip(10, 128), sprite(3, 0, 10, 10, 128, 8), clip(10, 128), sprite(2, 0, 10, 10, 64, 8), {Kind: OpNoClip},
 	})
@@ -128,7 +128,7 @@ func TestPaint_ScalesTheFrontFillOfAScaleFillPowerBar(t *testing.T) {
 	v.lb.Power[0].ScaleFill = true
 	fr := oneOnOneFrame(v, [2]int{})
 	fr.sides[0].bars[0].power = PowerLevel{Value: 2500, Max: 5000}
-	v.paint(&l, 0, &fr, 50)
+	paintWithoutFaces(v, &l, 0, &fr, 50)
 	equalOps(t, l.Ops[12:17], []Op{
 		sprite(5, 0, 8, 22, 104, 8), clip(10, 100), clip(10, 100), sprite(4, 0, 10, 24, 50, 4), {Kind: OpNoClip},
 	})
@@ -144,7 +144,7 @@ func TestPaint_FillsALevelBarsPowerBarWithinItsLevel(t *testing.T) {
 	fr := oneOnOneFrame(v, [2]int{})
 	power := PowerLevel{Value: 1500, Max: 5000}
 	fr.sides[0].bars[0].power, fr.sides[1].bars[0].power = power, power
-	v.paint(&l, 0, &fr, 50)
+	paintWithoutFaces(v, &l, 0, &fr, 50)
 	var clips []Op
 	for _, op := range l.Ops {
 		if op.Kind == OpClip {
@@ -164,7 +164,7 @@ func TestPaint_PlacesTextsInTheLifebarFont(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{})
 	fr.sides[0].bars[0].name, fr.sides[1].bars[0].name = "10", "10"
-	v.paint(&l, 0, &fr, 10)
+	paintWithoutFaces(v, &l, 0, &fr, 10)
 	var got []Op
 	for _, op := range l.Ops {
 		if op.Kind == OpGlyph {
@@ -216,7 +216,7 @@ func TestPaint_PrintsThePowerCounterAtTheLevelReached(t *testing.T) {
 			var l List
 			fr := oneOnOneFrame(v, [2]int{})
 			fr.sides[0].bars[0].power = PowerLevel{Value: c.power, Max: 5000}
-			v.paint(&l, 0, &fr, 0)
+			paintWithoutFaces(v, &l, 0, &fr, 0)
 			var got []Op
 			for _, op := range l.Ops {
 				if op.Kind == OpGlyph {
@@ -245,7 +245,7 @@ func TestPaint_PrintsTheSecondsLeftWithoutPaddingAndOForNoLimit(t *testing.T) {
 			var l List
 			v := newFixtureView(t)
 			fr := oneOnOneFrame(v, [2]int{})
-			v.paint(&l, 0, &fr, c.seconds)
+			paintWithoutFaces(v, &l, 0, &fr, c.seconds)
 			if got := l.Texts[len(l.Texts)-1]; got != c.want {
 				t.Errorf("timer text = %q, want %q (texts %q)", got, c.want, l.Texts)
 			}
@@ -430,7 +430,7 @@ func TestPaint_ATextAtScaleZeroDrawsNoGlyph(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{})
 	fr.sides[0].bars[0].name, fr.sides[1].bars[0].name = "10", "10"
-	v.paint(&l, 0, &fr, 10)
+	paintWithoutFaces(v, &l, 0, &fr, 10)
 	if got := countKind(l.Ops, OpGlyph); got != 4 {
 		t.Errorf("%d glyph ops, want 4 (the second name and the timer)", got)
 	}
@@ -455,7 +455,7 @@ func TestPaint_ATextInAMissingSpriteBankDrawsNoGlyph(t *testing.T) {
 		var l List
 		fr := oneOnOneFrame(v, [2]int{})
 		fr.sides[0].bars[0].name = "10"
-		v.paint(&l, 0, &fr, 10)
+		paintWithoutFaces(v, &l, 0, &fr, 10)
 		return countKind(l.Ops, OpGlyph)
 	}
 	if got := glyphs(0); got != 4 {
@@ -496,7 +496,7 @@ func TestPaint_PicksTheTimerCounterTheSecondsLeftReach(t *testing.T) {
 			v.lb.Time.CounterVariants = []lifebar.TextVariant{{From: 5, Text: scaled(3)}, {From: 10, Text: scaled(1)}}
 			var l List
 			fr := oneOnOneFrame(v, [2]int{})
-			v.paint(&l, 0, &fr, c.seconds)
+			paintWithoutFaces(v, &l, 0, &fr, c.seconds)
 			var widths []float32
 			for _, op := range l.Ops {
 				if op.Kind == OpGlyph {
@@ -520,7 +520,7 @@ func TestPaint_DrawsTheFontsAtHalfSizeWithDoubleRes(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{})
 	fr.sides[0].bars[0].name = "10"
-	v.paint(&l, 0, &fr, 10)
+	paintWithoutFaces(v, &l, 0, &fr, 10)
 	var got []Op
 	for _, op := range l.Ops {
 		if op.Kind == OpGlyph && len(got) < 2 {

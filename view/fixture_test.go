@@ -137,3 +137,9 @@ func loadFontFile(t *testing.T, name string) *font {
 
 // portrait is a 57x103 face with its axis at 25,99.
 var portrait = Face{Size: [2]int{57, 103}, Axis: [2]int{25, 99}}
+
+// paintWithoutFaces fills l with the bars, the names and the timer of fr.
+func paintWithoutFaces(v *View, l *List, ticks int, fr *frame, seconds int) {
+	v.paintBars(l, ticks, fr)
+	v.paintNames(ticks, fr, seconds)
+}

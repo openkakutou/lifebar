@@ -12,7 +12,7 @@ import (
 func bg0Ops(v *View, ticks int) *List {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{})
-	v.paint(&l, ticks, &fr, 50)
+	paintWithoutFaces(v, &l, ticks, &fr, 50)
 	return &l
 }
 
@@ -132,8 +132,8 @@ func TestList_ReusesItsTintsForTheNextFrame(t *testing.T) {
 	v.lb.Life[0].Bg0.PalFX = tintedPalFX(51)
 	var l List
 	fr := oneOnOneFrame(v, [2]int{})
-	v.paint(&l, 5, &fr, 50)
-	v.paint(&l, 6, &fr, 50)
+	paintWithoutFaces(v, &l, 5, &fr, 50)
+	paintWithoutFaces(v, &l, 6, &fr, 50)
 
 	if len(l.Tints) != 1 {
 		t.Errorf("%d tints after two frames, want the second frame's 1", len(l.Tints))
@@ -201,7 +201,7 @@ func TestPaint_ScalesATextAlongEachAxisOfItsLayout(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{})
 	fr.sides[0].bars[0].name = "10"
-	v.paint(&l, 0, &fr, 10)
+	paintWithoutFaces(v, &l, 0, &fr, 10)
 
 	var got []Op
 	for _, op := range l.Ops {
@@ -237,7 +237,7 @@ func TestPaint_SlantsTheGlyphsOfASlantedText(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{})
 	fr.sides[0].bars[0].name = "1"
-	v.paint(&l, 0, &fr, 10)
+	paintWithoutFaces(v, &l, 0, &fr, 10)
 
 	got := firstGlyphs(&l, 1)
 
@@ -260,7 +260,7 @@ func TestPaint_BracketsAGlyphTextWithItsPalFXColourAndAlpha(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{})
 	fr.sides[0].bars[0].name = "1"
-	v.paint(&l, 5, &fr, 10)
+	paintWithoutFaces(v, &l, 5, &fr, 10)
 
 	var got []Op
 	for i, op := range l.Ops {
@@ -292,7 +292,7 @@ func TestPaint_IgnoresTheFontAlphaWithoutAColour(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{})
 	fr.sides[0].bars[0].name = "1"
-	v.paint(&l, 5, &fr, 10)
+	paintWithoutFaces(v, &l, 5, &fr, 10)
 
 	for _, op := range l.Ops {
 		if op.Kind == OpBlend || op.Kind == OpTint {
@@ -308,7 +308,7 @@ func TestPaint_DoesNotBracketABuiltInText(t *testing.T) {
 	v.lb.Name[0].Name.PalFX = tintedPalFX(51)
 	var l List
 	fr := oneOnOneFrame(v, [2]int{})
-	v.paint(&l, 5, &fr, 10)
+	paintWithoutFaces(v, &l, 5, &fr, 10)
 
 	for _, op := range l.Ops {
 		if op.Kind == OpTint {
@@ -386,7 +386,7 @@ func TestPaint_DrawsTheShiftOfALifeBarAfterTheFrontFillBlendedByTheLife(t *testi
 			var l List
 			fr := oneOnOneFrame(v, [2]int{c.health, 1000})
 			fr.meters[0] = lifebar.Meter{Top: float32(c.health) / 1000, Mid: float32(c.health) / 1000}
-			v.paint(&l, 0, &fr, 50)
+			paintWithoutFaces(v, &l, 0, &fr, 50)
 
 			if l.Ops[4].Kind != OpSprite || l.Ops[4].Group != 2 {
 				t.Fatalf("op 4 = %+v, want the front fill", l.Ops[4])
@@ -405,7 +405,7 @@ func TestPaint_DrawsTheShiftOverTheTrailingFillWithMidShift(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{500, 1000})
 	fr.meters[0] = lifebar.Meter{Top: 0.5, Mid: 0.75}
-	v.paint(&l, 0, &fr, 50)
+	paintWithoutFaces(v, &l, 0, &fr, 50)
 
 	// background, trailing clip, trailing fill, then its shift at the life's alphas, then the front clip.
 	equalOps(t, l.Ops[2:6], []Op{sprite(3, 0, 10, 10, 128, 8), shiftBlend(127, 127), shiftSprite(8, 8, 104, 8), {Kind: OpNoBlend}})
@@ -417,7 +417,7 @@ func TestPaint_DrawsTheShiftOfAPowerBarByItsPower(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{1000, 1000})
 	fr.sides[0].bars[0].power = PowerLevel{Value: 1250, Max: 5000}
-	v.paint(&l, 0, &fr, 50)
+	paintWithoutFaces(v, &l, 0, &fr, 50)
 
 	// Power 0.25: 255*0.75 = 191.25 and 255*0.25 = 63.75, cut.
 	var got []Op
@@ -439,7 +439,7 @@ func TestPaint_DrawsTheShiftOfAGuardBarByItsPoints(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{1000, 1000})
 	fr.sides[0].bars[0].guard = Gauge{On: true, Points: 100, Max: 400}
-	v.paint(&l, 0, &fr, 50)
+	paintWithoutFaces(v, &l, 0, &fr, 50)
 
 	var got []Op
 	for _, op := range l.Ops {
@@ -459,7 +459,7 @@ func TestPaint_DrawsNoShiftOfAFullBar(t *testing.T) {
 	var l List
 	fr := oneOnOneFrame(v, [2]int{1000, 1000})
 	fr.meters[0] = lifebar.Meter{Top: 1, Mid: 1}
-	v.paint(&l, 0, &fr, 50)
+	paintWithoutFaces(v, &l, 0, &fr, 50)
 
 	for _, op := range l.Ops {
 		if op.Kind == OpShift || op.Kind == OpBlend {

@@ -336,8 +336,9 @@ func (v *View) screen() lifebar.Screen {
 	return v.lb.Screen([2]int{Width, Height}, [2]int{Width, Height})
 }
 
-// Draw fills l with the lifebar showing s at tick: the bars and texts, then
-// the faces, win icons, combo counters, [Action] messages and calls. The life meters keep their
+// Draw fills l with the lifebar showing s at tick: the bars, the faces, the names
+// and the timer, then the win icons, combo counters, [Action] messages and calls
+// (FightScreen.draw, v1.0.0, fightscreen.go:5644-5842). The life meters keep their
 // state between calls and step once per tick since the last one, with the lives
 // s holds for all of them, so a match drawn every tick and a viewer drawn at the
 // ticks of its clock both trail the same way; a tick that goes back, or the
@@ -346,8 +347,9 @@ func (v *View) screen() lifebar.Screen {
 func (v *View) Draw(l *List, s *State, tick int) {
 	v.collect(s)
 	v.step(tick, &v.fr, s.Seconds)
-	v.paint(l, tick, &v.fr, s.Seconds)
+	v.paintBars(l, tick, &v.fr)
 	v.addFaces(tick, &s.Faces)
+	v.paintNames(tick, &v.fr, s.Seconds)
 	v.addWinIcons(s, tick)
 	v.addModeSections(s, tick)
 	v.addCombos(s, tick)
@@ -424,7 +426,8 @@ func (v *View) Sample(l *List, ticks int) {
 		fr.meters[side] = lifebar.NewMeter()
 		fr.meters[side].Top = 1
 	}
-	v.paint(l, ticks, &fr, sampleSeconds)
+	v.paintBars(l, ticks, &fr)
+	v.paintNames(ticks, &fr, sampleSeconds)
 	l.endLayers()
 }
 
@@ -433,10 +436,10 @@ func (v *View) layoutOf(t Team) lifebar.TeamLayout {
 	return v.lb.Layout(t.Mode, t.Size)
 }
 
-// paint adds the lifebar in Ikemen GO's order: layer by layer, life then
+// paintBars adds the bars in Ikemen GO's order: layer by layer, life then
 // power, guard and stun bars, each one's backgrounds, trailing fill, front fill,
 // top (FightScreen.draw, fightscreen.go:5757), side by side and slot by slot.
-func (v *View) paint(l *List, ticks int, fr *frame, seconds int) {
+func (v *View) paintBars(l *List, ticks int, fr *frame) {
 	l.reset()
 	v.out = l
 	s := v.screen()
@@ -454,6 +457,15 @@ func (v *View) paint(l *List, ticks int, fr *frame, seconds int) {
 		for side := range fr.sides {
 			v.addGaugeBars(s, fr, side, layer, ticks, stunBars)
 		}
+	}
+}
+
+// paintNames adds the names and the timer, with what is behind and over each: they
+// come after the faces, whose plates they are written on.
+func (v *View) paintNames(ticks int, fr *frame, seconds int) {
+	s := v.screen()
+	for layer := FirstLayer; layer <= LastLayer; layer++ {
+		v.beginLayer(layer)
 		for side := range fr.sides {
 			v.addNameBgs(s, fr, side, layer, ticks)
 		}

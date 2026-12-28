@@ -13,7 +13,7 @@ import (
 // shows as a difference.
 func fullState() State {
 	st := State{
-		Seconds: 42, Round: 3, Winner: 1, WinnerNames: []string{"Ken", "Éléonore \"the\" \\ best"},
+		Seconds: 42, Round: 3, BarsHidden: true, Winner: 1, WinnerNames: []string{"Ken", "Éléonore \"the\" \\ best"},
 		LoserNames: []string{"Kai"}, RoundWin: Win{Type: WinTeammate, Perfect: true, Clutch: true},
 		Wins:       [2][]Win{{{Type: WinHyper, Perfect: true}, {Type: WinSuicide, Clutch: true}}, {{Type: WinCheese}}},
 		WinsNeeded: [2]int{2, 3},

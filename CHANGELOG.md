@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-28
+
+### Added
+- `view.State.BarsHidden` (`"barsHidden"`): only the calls and the fades are drawn, as Ikemen GO v1.0.0 does while a character dialogue plays.
+
 ## [0.27.0] - 2026-12-27
 
 ### Added

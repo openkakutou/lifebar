@@ -340,4 +340,7 @@ type State struct {
 	// Messages are the [Action] messages of each side's round so far, in the
 	// order they came (see Message).
 	Messages [2][]Message `json:"messages"`
+	// BarsHidden leaves the calls and the fades alone on screen: Ikemen GO hides all the rest while a character
+	// dialogue plays (FightScreen.visible, v1.0.0, fightscreen.go:5622-5629, 5834-5843). The meters go on.
+	BarsHidden bool `json:"barsHidden"`
 }

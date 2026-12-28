@@ -50,6 +50,26 @@ func TestDraw_TheLayersOfAnEndCallHavePlayedItsWait(t *testing.T) {
 	}
 }
 
+// The bars hidden by a dialogue leave the calls and the fades on screen (FightScreen.visible, v1.0.0,
+// fightscreen.go:5622-5629, 5834-5843).
+func TestDraw_HiddenBarsLeaveTheCallsAndTheFades(t *testing.T) {
+	v := fullView(t)
+	v.lb.Round.Pos = [2]int{}
+	v.lb.Round.Fight = lifebar.Announcement{Element: solidAt(5, [2]float32{}), DisplayTime: 90}
+	v.lb.Round.FadeIn = lifebar.Fade{Time: 30, Anim: -1}
+	st := &State{Round: 1, RoundTicks: 10, FadeOutTicks: NoClock, Calls: [4]Shown{{Call: CallFight}}}
+	var shown, hidden List
+	v.Draw(&shown, st, 10)
+	st.BarsHidden = true
+	v.Draw(&hidden, st, 11)
+	if len(shown.Ops) <= 2 {
+		t.Fatalf("%d ops with the bars, want more than the call and the fade", len(shown.Ops))
+	}
+	if len(hidden.Ops) != 2 || hidden.Ops[0].Kind != OpSprite || hidden.Ops[1].Kind != OpFill {
+		t.Errorf("hidden bars draw %+v, want the call and the fade", hidden.Ops)
+	}
+}
+
 // A fight call that waits its fight.time prints its text already, but has no
 // picture yet.
 func TestDraw_AFightCallThatWaitsShowsItsTextOnly(t *testing.T) {

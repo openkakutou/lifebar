@@ -417,6 +417,8 @@ func (d *decoder) state(s *State) {
 			d.names(&s.WinnerNames)
 		case "loserNames":
 			d.names(&s.LoserNames)
+		case "barsHidden":
+			d.bool(&s.BarsHidden)
 		case "roundWin":
 			d.win(&s.RoundWin)
 		default:

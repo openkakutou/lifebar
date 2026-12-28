@@ -347,16 +347,25 @@ func (v *View) screen() lifebar.Screen {
 func (v *View) Draw(l *List, s *State, tick int) {
 	v.collect(s)
 	v.step(tick, &v.fr, s.Seconds)
-	v.paintBars(l, tick, &v.fr)
+	l.reset()
+	v.out = l
+	if !s.BarsHidden {
+		v.addBars(s, tick)
+	}
+	v.addCalls(s)
+	v.addFades(s)
+	v.out.endLayers()
+}
+
+// addBars adds everything but the calls and the fades.
+func (v *View) addBars(s *State, tick int) {
+	v.paintBars(v.out, tick, &v.fr)
 	v.addFaces(tick, &s.Faces)
 	v.paintNames(tick, &v.fr, s.Seconds)
 	v.addWinIcons(s, tick)
 	v.addModeSections(s, tick)
 	v.addCombos(s, tick)
 	v.addMessages(s, tick)
-	v.addCalls(s)
-	v.addFades(s)
-	v.out.endLayers()
 }
 
 // step advances the life meters and the timer's counter once per simulated tick

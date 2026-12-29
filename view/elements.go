@@ -327,35 +327,44 @@ func (v *View) addModeSections(st *State, ticks int) {
 		return
 	}
 	s := v.screen()
-	v.addModeText(s, SectionTimer, SharedSide, &v.lb.Timer, st.Mode, timerText(&v.lb.Timer, st.ElapsedTicks), ticks)
+	if showsIn(&v.lb.Timer, st.Mode) {
+		v.addModeText(s, SectionTimer, SharedSide, &v.lb.Timer, timerText(&v.lb.Timer, st.ElapsedTicks), ticks)
+	}
 	for side := range v.lb.Score {
 		sc := &v.lb.Score[side]
 		total := st.Scores[side]
-		if total == 0 && sc.IntegerPad == 0 {
+		if !showsIn(sc, st.Mode) || (total == 0 && sc.IntegerPad == 0) {
 			continue
 		}
-		v.addModeText(s, SectionScore, side, sc, st.Mode, scoreText(sc, total), ticks)
+		v.addModeText(s, SectionScore, side, sc, scoreText(sc, total), ticks)
 	}
-	v.addModeText(s, SectionMatch, SharedSide, &v.lb.Match, st.Mode, strings.Replace(v.lb.Match.Text.Text, "%s", strconv.Itoa(st.MatchNo), 1), ticks)
+	if showsIn(&v.lb.Match, st.Mode) {
+		v.addModeText(s, SectionMatch, SharedSide, &v.lb.Match, strings.Replace(v.lb.Match.Text.Text, "%s", strconv.Itoa(st.MatchNo), 1), ticks)
+	}
 	for side := range v.lb.AILevel {
 		ai := &v.lb.AILevel[side]
 		level := st.AILevels[side]
-		if level <= 0 {
+		if level <= 0 || !showsIn(ai, st.Mode) {
 			continue
 		}
-		v.addModeText(s, SectionAILevel, side, ai, st.Mode, aiLevelText(ai, level), ticks)
+		v.addModeText(s, SectionAILevel, side, ai, aiLevelText(ai, level), ticks)
 	}
 	for side := range v.lb.WinCount {
 		wc := &v.lb.WinCount[side]
-		v.addModeText(s, SectionWinCount, side, wc, st.Mode, strings.Replace(wc.Text.Text, "%s", strconv.Itoa(st.WinCounts[side]), 1), ticks)
+		if !showsIn(wc, st.Mode) {
+			continue
+		}
+		v.addModeText(s, SectionWinCount, side, wc, strings.Replace(wc.Text.Text, "%s", strconv.Itoa(st.WinCounts[side]), 1), ticks)
 	}
 }
 
+// showsIn tells whether a mode section is drawn in the game mode; its text is worked out only then, as that allocates.
+func showsIn(m *lifebar.ModeText, mode string) bool {
+	return m.Enabled[mode] && m.Text.Font.No >= 0
+}
+
 // addModeText adds one mode section's background, text and top.
-func (v *View) addModeText(s lifebar.Screen, section Section, side int, m *lifebar.ModeText, mode, text string, ticks int) {
-	if !m.Enabled[mode] || m.Text.Font.No < 0 {
-		return
-	}
+func (v *View) addModeText(s lifebar.Screen, section Section, side int, m *lifebar.ModeText, text string, ticks int) {
 	v.beginOwner(section, side)
 	v.addElement(s, &m.Bg, m.Pos, m.Bg.Layout.LayerNo, ticks)
 	v.addText(s, &m.Text, m.Pos, text, ticks)

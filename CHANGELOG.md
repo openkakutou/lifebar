@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-29
+
+### Fixed
+- A lifebar allocates nothing for the sections of a game mode (`[Timer]`, `[Score]`, `[Match]`, `[AILevel]`, `[WinCount]`) it does not show in it.
+
 ## [0.28.0] - 2026-12-28
 
 ### Added

@@ -355,6 +355,20 @@ func TestDraw_AllocatesNothingOnceWarm(t *testing.T) {
 	}
 }
 
+// Nor does it for the sections of a game mode it does not show there.
+func TestDraw_AllocatesNothingForTheModeSectionsNotShown(t *testing.T) {
+	v := fullView(t)
+	st := teamState([2]Team{turns3, simul2})
+	st.Mode, st.MatchNo, st.Scores = "a mode no lifebar lists", 12, [2]float32{12345, 1}
+	st.AILevels, st.WinCounts = [2]float32{0, 4}, [2]int{10, 0}
+	var l List
+	v.Draw(&l, st, 0)
+	tick := 0
+	if got := testing.AllocsPerRun(20, func() { tick++; st.ElapsedTicks++; v.Draw(&l, st, tick) }); got != 0 {
+		t.Errorf("%v allocations per frame, want 0", got)
+	}
+}
+
 // Sides of different modes each draw with their own layout: a Simul side of
 // two beside a Turns side, whose one bar is at the Turns layout's 180,12.
 func TestDraw_EachSideDrawsWithTheLayoutOfItsOwnMode(t *testing.T) {

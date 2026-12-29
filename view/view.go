@@ -149,6 +149,7 @@ const (
 	SectionScore    Section = "score"
 	SectionMatch    Section = "match"
 	SectionAILevel  Section = "ailevel"
+	SectionPrinted  Section = "printed"
 )
 
 // OwnerSpan says that Ops[From:To] belong to the element of Section on Side:
@@ -353,6 +354,7 @@ func (v *View) Draw(l *List, s *State, tick int) {
 		v.addBars(s, tick)
 	}
 	v.addCalls(s)
+	v.addPrinted(s)
 	v.addFades(s)
 	v.out.endLayers()
 }

@@ -343,4 +343,7 @@ type State struct {
 	// BarsHidden leaves the calls and the fades alone on screen: Ikemen GO hides all the rest while a character
 	// dialogue plays (FightScreen.visible, v1.0.0, fightscreen.go:5622-5629, 5834-5843). The meters go on.
 	BarsHidden bool `json:"barsHidden"`
+	// Printed are the texts the match writes over the screen, in the order they are drawn.
+	// shortcut: a JSON state cannot give any (see decode.go); upgrade when a host that is not in Go has some.
+	Printed []Printed `json:"-"`
 }

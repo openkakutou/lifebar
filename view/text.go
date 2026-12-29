@@ -71,25 +71,34 @@ func textTint(t *lifebar.Text, age int) lifebar.Tint {
 // its complement when the alpha is under 255, a plain draw otherwise
 // (Fnt.DrawText, font.go:700-707).
 func textBlend(t *lifebar.Text) lifebar.Blend {
-	plain := lifebar.Blend{Trans: lifebar.TransNone, Src: 255}
 	if !fontColored(t) {
-		return plain
+		return fontBlend(255)
 	}
-	alpha := float32(t.Font.Alpha) / 255
+	return fontBlend(t.Font.Alpha)
+}
+
+// fontBlend is the blend of glyphs of that alpha, 255 as they are.
+func fontBlend(fontAlpha int) lifebar.Blend {
+	alpha := float32(fontAlpha) / 255
 	if alpha >= 1 {
-		return plain
+		return lifebar.Blend{Trans: lifebar.TransNone, Src: 255}
 	}
 	src := min(max(int(float32(255)*alpha), 0), 255)
 	return lifebar.Blend{Trans: lifebar.TransAdd, Src: uint8(src), Dst: uint8(255 - src)}
 }
 
 func (v *View) addBuiltInText(t *lifebar.Text, x, y float64, text string) {
+	v.addBuiltIn(text, t.Font.Align, x, y)
+}
+
+// addBuiltIn adds text in the built-in font, its baseline at y.
+func (v *View) addBuiltIn(text string, align int, x, y float64) {
 	y -= BuiltInGlyphHeight
 	width := float64(len([]rune(text)) * BuiltInGlyphWidth)
 	switch {
-	case t.Font.Align < 0:
+	case align < 0:
 		x -= width
-	case t.Font.Align == 0:
+	case align == 0:
 		x -= width / 2
 	}
 	v.out.Texts = append(v.out.Texts, text)

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-29
+
+### Added
+- `view.State.Printed`: texts the match writes over the screen in the fonts of the lifebar, as the `Text` controller of Ikemen GO v1.0.0 does: letter by letter, on several lines, spaced, slanted, turned, coloured, each over the rest of its layer. Their ops belong to the new section `printed`. A state read from JSON has none.
+
+### Fixed
+- A text with a negative scale turns each letter over at its place, as Ikemen GO v1.0.0 does, instead of writing them backwards.
+
 ## [0.28.1] - 2026-12-29
 
 ### Fixed

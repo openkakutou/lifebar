@@ -255,7 +255,9 @@ func (f *font) measure(text string, widths, known map[rune]*glyph) int {
 // 1 left, 0 centered, -1 right, at scaleX and scaleY, as DrawText places them
 // (font.go:654-762): the line starts at the font's offset, y being the
 // baseline, the glyphs' top being Size.y-1 above it; unknown characters are
-// spaces. The vertical scale is the one of y and of the glyphs' heights.
+// spaces. The vertical scale is the one of y and of the glyphs' heights. A negative
+// scale turns each glyph over at its place: they stay in reading order
+// (font.go:639-645, initRenderSpriteQuad, render.go:654-662).
 func (f *font) layout(text string, b, align int, x, y, scaleX, scaleY float64, dst []placed) []placed {
 	if f.trueType != nil {
 		return f.trueType.layout(text, align, x+float64(f.offset[0])*scaleX, y, scaleX, scaleY, dst)
@@ -266,6 +268,7 @@ func (f *font) layout(text string, b, align int, x, y, scaleX, scaleY float64, d
 	if text == "" || scaleX == 0 || scaleY == 0 {
 		return dst
 	}
+	scaleX, scaleY = math.Abs(scaleX), math.Abs(scaleY)
 	glyphs := f.bank(b)
 	widths := glyphs
 	if f.spriteBanks {

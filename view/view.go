@@ -199,12 +199,9 @@ func (p PowerLevel) LevelFraction() float32 {
 		return 0
 	}
 	value := int(min(max(p.Value, 0), p.Max))
-	level := float32(value / levelPower)
-	return float32(value)/levelPower - min(level, float32(p.Max)/levelPower-1)
+	level := float32(value / lifebar.LevelPower)
+	return float32(value)/lifebar.LevelPower - min(level, float32(p.Max)/lifebar.LevelPower-1)
 }
-
-// levelPower is the power of one level of a power bar.
-const levelPower = 1000
 
 // LifeFraction is how full a bar of life h is, for a fighter of life lifeMax.
 func LifeFraction(h, lifeMax int) float64 {

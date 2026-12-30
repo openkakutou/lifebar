@@ -313,8 +313,8 @@ const (
 // Layout is the team layout a side draws with, for its mode and number of
 // fighters, as Ikemen GO picks it (FightScreen.reset, fightscreen.go:5648-5670).
 // Simul and Tag use their _3P layout for three fighters and their _4P layout
-// for four or more.
-func (lb Lifebar) Layout(mode TeamMode, fighters int) TeamLayout {
+// for four or more. It allocates nothing: a host may ask at each tick.
+func (lb *Lifebar) Layout(mode TeamMode, fighters int) TeamLayout {
 	switch mode {
 	case Simul:
 		return lb.bySize(fighters, lb.Simul, lb.Simul3P, lb.Simul4P)
@@ -329,7 +329,7 @@ func (lb Lifebar) Layout(mode TeamMode, fighters int) TeamLayout {
 	}
 }
 
-func (lb Lifebar) bySize(fighters int, two, three, four TeamLayout) TeamLayout {
+func (lb *Lifebar) bySize(fighters int, two, three, four TeamLayout) TeamLayout {
 	if fighters == 3 {
 		return three
 	}

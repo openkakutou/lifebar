@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-30
+
+### Added
+- `PowerBar.LevelSound`: the sound a power bar plays when its fighter reaches a level or fills the bar, as Ikemen GO v1.0.0 chooses it. `LevelPower` is the power of one level.
+
 ## [0.31.0] - 2026-12-30
 
 ### Added

@@ -12,6 +12,7 @@ type seat struct {
 	redLife         int
 	redOn           bool
 	hit             HitState
+	hidden          Parts
 }
 
 // member is a character of a Turns side, waiting or fought.
@@ -37,6 +38,9 @@ type sideFrame struct {
 	size, out int
 }
 
+// hides reports a part of the side left out: its first fighter says it.
+func (sf *sideFrame) hides(part Parts) bool { return sf.bars[0].hidden.has(part) }
+
 // frame is everything the bars draw: the sides' slots, and the life meters
 // by slot, which keep their state from frame to frame.
 type frame struct {
@@ -44,6 +48,8 @@ type frame struct {
 	meters [MaxPlayers]lifebar.Meter
 	// timerAge is how many ticks the timer's counter has been stepped.
 	timerAge int
+	// noTime leaves the timer out.
+	noTime bool
 }
 
 // healthOf is the life of the fighter in slot.
@@ -118,7 +124,7 @@ func (v *View) collect(s *State) {
 			f := &in.Fighters[k]
 			sf.bars[k] = seat{
 				name: f.Name, health: f.Life, lifeMax: f.LifeMax, power: f.Power, sheet: f.Sheet,
-				guard: f.Guard, stun: f.Stun, redLife: f.RedLife, redOn: f.RedLifeOn, hit: f.Hit,
+				guard: f.Guard, stun: f.Stun, redLife: f.RedLife, redOn: f.RedLifeOn, hit: f.Hit, hidden: f.Hidden,
 			}
 		}
 	}

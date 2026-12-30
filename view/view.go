@@ -361,11 +361,14 @@ func (v *View) Draw(l *List, s *State, tick int) {
 
 // addBars adds everything but the calls and the fades.
 func (v *View) addBars(s *State, tick int) {
-	v.paintBars(v.out, tick, &v.fr)
-	v.addFaces(tick, &s.Faces)
-	v.paintNames(tick, &v.fr, s.Seconds)
-	v.addWinIcons(s, tick)
-	v.addModeSections(s, tick)
+	if !s.Hidden.has(PartBars) {
+		v.fr.noTime = s.Hidden.has(PartTime)
+		v.paintBars(v.out, tick, &v.fr)
+		v.addFaces(tick, &s.Faces)
+		v.paintNames(tick, &v.fr, s.Seconds)
+		v.addWinIcons(s, tick)
+		v.addModeSections(s, tick)
+	}
 	v.addCombos(s, tick)
 	v.addMessages(s, tick)
 }
@@ -480,8 +483,10 @@ func (v *View) paintNames(ticks int, fr *frame, seconds int) {
 		for side := range fr.sides {
 			v.addNameBgs(s, fr, side, layer, ticks)
 		}
-		v.beginOwner(SectionTime, SharedSide)
-		v.addElement(s, &v.lb.Time.Bg, v.lb.Time.Pos, layer, ticks)
+		if !fr.noTime {
+			v.beginOwner(SectionTime, SharedSide)
+			v.addElement(s, &v.lb.Time.Bg, v.lb.Time.Pos, layer, ticks)
+		}
 	}
 	v.addTexts(s, fr, seconds, ticks)
 	for layer := FirstLayer; layer <= LastLayer; layer++ {
@@ -490,13 +495,18 @@ func (v *View) paintNames(ticks int, fr *frame, seconds int) {
 			sf := &fr.sides[side]
 			first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
 			for k := first; k != last; k += step {
+				if sf.bars[k].hidden.has(PartName) {
+					continue
+				}
 				n := &sf.layout.Name[SlotOf(side, k)]
 				v.beginOwner(SectionName, side)
 				v.addElement(s, &n.Top, n.Pos, layer, ticks)
 			}
 		}
-		v.beginOwner(SectionTime, SharedSide)
-		v.addElement(s, &v.lb.Time.Top, v.lb.Time.Pos, layer, ticks)
+		if !fr.noTime {
+			v.beginOwner(SectionTime, SharedSide)
+			v.addElement(s, &v.lb.Time.Top, v.lb.Time.Pos, layer, ticks)
+		}
 	}
 }
 
@@ -513,6 +523,9 @@ func (v *View) addLifeBars(s lifebar.Screen, fr *frame, side, layer, ticks int) 
 	sf := &fr.sides[side]
 	first, last, step := seatOrder(sf.count, sf.layout.Life[side].LeaderOnTop)
 	for k := first; k != last; k += step {
+		if sf.bars[k].hidden.has(PartLife) {
+			continue
+		}
 		slot := SlotOf(side, k)
 		v.beginOwner(SectionLife, side)
 		m := &fr.meters[slot]
@@ -534,7 +547,7 @@ func (v *View) addPowerBars(s lifebar.Screen, fr *frame, side, layer, ticks int)
 	sf := &fr.sides[side]
 	first, last, step := seatOrder(sf.count, sf.layout.Power[side].LeaderOnTop)
 	for k := first; k != last; k += step {
-		if k != 0 && sf.sharedPower {
+		if (k != 0 && sf.sharedPower) || sf.bars[k].hidden.has(PartPower) {
 			continue
 		}
 		v.beginOwner(SectionPower, side)
@@ -581,6 +594,9 @@ func (v *View) addNameBgs(s lifebar.Screen, fr *frame, side, layer, ticks int) {
 	sf := &fr.sides[side]
 	first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
 	for k := first; k != last; k += step {
+		if sf.bars[k].hidden.has(PartName) {
+			continue
+		}
 		n := &sf.layout.Name[SlotOf(side, k)]
 		v.beginOwner(SectionName, side)
 		if k == 0 {
@@ -775,6 +791,9 @@ func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds, ticks int) {
 		sf := &fr.sides[side]
 		first, last, step := seatOrder(sf.count, sf.layout.Name[side].LeaderOnTop)
 		for k := first; k != last; k += step {
+			if sf.bars[k].hidden.has(PartName) {
+				continue
+			}
 			n := &sf.layout.Name[SlotOf(side, k)]
 			v.beginOwner(SectionName, side)
 			if k == 0 && n.Teammate.Name.Font.No >= 0 {
@@ -788,7 +807,9 @@ func (v *View) addTexts(s lifebar.Screen, fr *frame, seconds, ticks int) {
 			}
 		}
 	}
-	v.addTimer(s, seconds, fr.timerAge)
+	if !fr.noTime {
+		v.addTimer(s, seconds, fr.timerAge)
+	}
 }
 
 // beginLayer says that the ops added from now on are on layer, until the next

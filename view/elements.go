@@ -21,7 +21,7 @@ import (
 func (v *View) addCombos(st *State, ticks int) {
 	s := v.screen()
 	for i := range v.lb.Combo {
-		if st.Combos[i].Shown {
+		if st.Combos[i].Shown && !v.fr.sides[i].hides(PartCombo) {
 			v.addCombo(s, &v.lb.Combo[i], &st.Combos[i], i, ticks)
 		}
 	}
@@ -180,6 +180,9 @@ func (v *View) addFaces(ticks int, faces *Faces) {
 			sf := &fr.sides[side]
 			first, last, step := seatOrder(sf.count, sf.layout.Face[side].LeaderOnTop)
 			for k := first; k != last; k += step {
+				if sf.bars[k].hidden.has(PartFace) {
+					continue
+				}
 				fa := &sf.layout.Face[SlotOf(side, k)]
 				v.beginOwner(SectionFace, side)
 				if k == 0 {
@@ -276,6 +279,9 @@ func winIcon(icons *lifebar.WinIcons, t WinType) *lifebar.Element {
 func (v *View) addWinIcons(st *State, ticks int) {
 	s := v.screen()
 	for i := range v.lb.WinIcon {
+		if v.fr.sides[i].hides(PartWinIcons) {
+			continue
+		}
 		wi := &v.lb.WinIcon[i]
 		at := func(k int) [2]int {
 			return [2]int{wi.Pos[0] + wi.IconOffset[0]*k, wi.Pos[1] + wi.IconOffset[1]*k}

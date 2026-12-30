@@ -33,7 +33,7 @@ func (v *View) addMessages(st *State, tick int) {
 	}
 	var live [2][]liveMessage
 	for side := range live {
-		if len(st.Messages[side]) > 0 {
+		if len(st.Messages[side]) > 0 && !v.fr.sides[side].hides(PartMessages) {
 			live[side] = v.replayMessages(side, tick, st.Messages[side])
 		}
 	}

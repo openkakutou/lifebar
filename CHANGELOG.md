@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-30
+
+### Added
+- `view.Fighter.Hidden` and `view.State.Hidden` (`"hidden"`): the parts of the lifebar left out for a while, as the `AssertSpecial` flags of Ikemen GO v1.0.0 do. A fighter hides its own life bar, power bar, guard bar, stun bar, face, name, win icons, combo counter or messages (`view.PartLife`...); the match hides the clock (`PartTime`) or all but the combo counters, the messages and the calls (`PartBars`). What moves in them goes on moving.
+
 ## [0.29.0] - 2026-12-29
 
 ### Added

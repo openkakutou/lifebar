@@ -419,6 +419,8 @@ func (d *decoder) state(s *State) {
 			d.names(&s.LoserNames)
 		case "barsHidden":
 			d.bool(&s.BarsHidden)
+		case "hidden":
+			d.parts(&s.Hidden)
 		case "roundWin":
 			d.win(&s.RoundWin)
 		default:
@@ -426,6 +428,12 @@ func (d *decoder) state(s *State) {
 		}
 		return true
 	})
+}
+
+func (d *decoder) parts(into *Parts) {
+	var parts int
+	d.int(&parts)
+	*into = Parts(parts)
 }
 
 func (d *decoder) names(into *[]string) {
@@ -528,6 +536,8 @@ func (d *decoder) fighter(f *Fighter) {
 			var h int
 			d.int(&h)
 			f.Hit = HitState(h)
+		case "hidden":
+			d.parts(&f.Hidden)
 		default:
 			return false
 		}

@@ -13,7 +13,7 @@ import (
 // shows as a difference.
 func fullState() State {
 	st := State{
-		Seconds: 42, Round: 3, BarsHidden: true, Winner: 1, WinnerNames: []string{"Ken", "Éléonore \"the\" \\ best"},
+		Seconds: 42, Round: 3, BarsHidden: true, Hidden: PartTime | PartBars, Winner: 1, WinnerNames: []string{"Ken", "Éléonore \"the\" \\ best"},
 		LoserNames: []string{"Kai"}, RoundWin: Win{Type: WinTeammate, Perfect: true, Clutch: true},
 		Wins:       [2][]Win{{{Type: WinHyper, Perfect: true}, {Type: WinSuicide, Clutch: true}}, {{Type: WinCheese}}},
 		WinsNeeded: [2]int{2, 3},
@@ -31,7 +31,7 @@ func fullState() State {
 			s.Fighters[k] = Fighter{
 				Name: "F" + string(rune('A'+k)), Life: 100 + k, LifeMax: 1000, Power: PowerLevel{Value: 1500.5 + float64(k), Max: 3000},
 				Sheet: k*2 + side, Guard: Gauge{On: true, Points: 5 + k, Max: 100}, Stun: Gauge{On: true, Points: 6, Max: 200 + k},
-				RedLife: 300 + k, RedLifeOn: true, Hit: HitState(k % 3),
+				RedLife: 300 + k, RedLifeOn: true, Hit: HitState(k % 3), Hidden: PartLife | PartMessages,
 			}
 			s.Members[k] = Member{Name: "M" + string(rune('a'+k)), Sheet: k * 2}
 		}

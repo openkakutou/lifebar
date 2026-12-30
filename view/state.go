@@ -116,6 +116,31 @@ const (
 	HitYes
 )
 
+// Parts are parts of the lifebar that a match leaves out for a while, as the AssertSpecial flags of Ikemen GO's
+// characters do. What moves in them goes on moving.
+type Parts uint16
+
+// The parts of a fighter's own (Fighter.Hidden). The win icons, the combo counter and the messages are a side's: they
+// go with the first of its fighters.
+const (
+	PartLife Parts = 1 << iota
+	PartPower
+	PartGuard
+	PartStun
+	PartFace
+	PartName
+	PartWinIcons
+	PartCombo
+	PartMessages
+	// PartTime and PartBars are the match's (State.Hidden): the clock, and all the lifebar but the combo counters, the
+	// messages and the calls.
+	PartTime
+	PartBars
+)
+
+// has reports part among p.
+func (p Parts) has(part Parts) bool { return p&part != 0 }
+
 // Fighter is what a bar slot shows of one fighter.
 type Fighter struct {
 	Name string `json:"name"`
@@ -134,6 +159,8 @@ type Fighter struct {
 	// Hit says whether it is getting hit: a match gives HitYes or HitNot every
 	// tick (the engine's getHit); the zero value lets a drop in life say it.
 	Hit HitState `json:"hit"`
+	// Hidden are its parts left out (FightScreen.draw, v1.0.0, fightscreen.go:5632-5828).
+	Hidden Parts `json:"hidden"`
 }
 
 // Member is a character of a Turns side, waiting or fought.
@@ -343,6 +370,8 @@ type State struct {
 	// BarsHidden leaves the calls and the fades alone on screen: Ikemen GO hides all the rest while a character
 	// dialogue plays (FightScreen.visible, v1.0.0, fightscreen.go:5622-5629, 5834-5843). The meters go on.
 	BarsHidden bool `json:"barsHidden"`
+	// Hidden is PartTime, PartBars or both, for those left out; the parts of a fighter are its own (Fighter.Hidden).
+	Hidden Parts `json:"hidden"`
 	// Printed are the texts the match writes over the screen, in the order they are drawn.
 	// shortcut: a JSON state cannot give any (see decode.go); upgrade when a host that is not in Go has some.
 	Printed []Printed `json:"-"`

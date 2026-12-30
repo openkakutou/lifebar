@@ -88,6 +88,14 @@ func (k gaugeKind) section() Section {
 	return SectionStun
 }
 
+// part is the part a fighter hides them with.
+func (k gaugeKind) part() Parts {
+	if k == guardBars {
+		return PartGuard
+	}
+	return PartStun
+}
+
 func (k gaugeKind) reading(s seat) Gauge {
 	if k == guardBars {
 		return s.guard
@@ -103,7 +111,7 @@ func (v *View) addGaugeBars(s lifebar.Screen, fr *frame, side, layer, ticks int,
 	first, last, step := seatOrder(sf.count, bars[side].LeaderOnTop)
 	for k := first; k != last; k += step {
 		reading := kind.reading(sf.bars[k])
-		if !reading.On {
+		if !reading.On || sf.bars[k].hidden.has(kind.part()) {
 			continue
 		}
 		g := &bars[SlotOf(side, k)]

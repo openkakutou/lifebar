@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-30
+
+### Added
+- `view.View.SetPixels`: the size of the picture the lifebar is drawn in. The fills of the bars are then cut at one of its pixels, as Ikemen GO v1.0.0 cuts them at one of its window's, instead of at a pixel of 320x240.
+
 ## [0.30.0] - 2026-12-30
 
 ### Added

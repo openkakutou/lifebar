@@ -45,9 +45,9 @@ func (v *View) addRed(s lifebar.Screen, b *picked, f fills, layer, ticks int) {
 	points := f.red.redLife - f.red.health
 	red := lifebar.PickPoints(f.red.life.Red, f.red.life.RedVariants, points)
 	fraction := f.red.fraction()
-	_, clip := b.bar.Clips(s, f.top, fraction)
+	_, clip := v.clips(b.bar, f.top, fraction)
 	if f.scale {
-		clip, _ = b.bar.Clips(s, 1, 1)
+		clip, _ = v.clips(b.bar, 1, 1)
 		red = scaledAlong(b.bar, &red, fraction)
 	}
 	v.addClip(clip)

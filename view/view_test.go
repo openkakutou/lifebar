@@ -2,6 +2,7 @@ package view
 
 import (
 	"bytes"
+	"math"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -102,6 +103,52 @@ func TestPaint_ClipsTheFillsToLifeAndPower(t *testing.T) {
 		clip(60, 0), clip(10, 50),
 		clip(260, 0), clip(260, 50),
 	})
+}
+
+// A bar is cut at a pixel of the picture: at a third of its life (0.333) the 128 of the range are 128 pixels of 960x720
+// (127.87 rounded), 42.67 of the view, where 320x240 has 43 (42.62). The left bar ends at 138, 414 pixels.
+func TestPaint_CutsTheFillsAtThePixelsOfThePicture(t *testing.T) {
+	const third = float32(128) / 3
+	for _, c := range []struct {
+		pixels      [2]int
+		left, right Op
+	}{
+		{[2]int{}, clip(95, 43), clip(182, 43)},
+		{[2]int{320, 240}, clip(95, 43), clip(182, 43)},
+		{[2]int{960, 720}, clip(float32(286)/3, third), clip(182, third)},
+	} {
+		var l List
+		v := newFixtureView(t)
+		v.SetPixels(c.pixels[0], c.pixels[1])
+		fr := oneOnOneFrame(v, [2]int{})
+		fr.meters[0], fr.meters[1] = lifebar.Meter{Top: 0.333, Mid: 0.333}, lifebar.Meter{Top: 0.333, Mid: 0.333}
+		paintWithoutFaces(v, &l, 0, &fr, 50)
+		var clips []Op
+		for _, op := range l.Ops {
+			if op.Kind == OpClip {
+				clips = append(clips, op)
+			}
+		}
+		// Per bar, the trailing clip comes first.
+		for i, want := range map[int]Op{1: c.left, 3: c.right} {
+			got := clips[i]
+			if math.Abs(float64(got.X-want.X)) > 1e-3 || math.Abs(float64(got.W-want.W)) > 1e-3 || got.H != want.H {
+				t.Errorf("picture of %v, clip %d = %+v, want %+v", c.pixels, i, got, want)
+			}
+		}
+	}
+}
+
+// The trailing clip starts at the pixel the front one ends at, on a vertical bar as on the others: 100 of range at 0.333
+// are 100 pixels of 960x720 (99.9 rounded), at 0.5 they are 150.
+func TestClips_AreCutAtThePixelsOfThePictureOnAVerticalBar(t *testing.T) {
+	v := newFixtureView(t)
+	v.SetPixels(960, 720)
+	front, trail := v.clips(&lifebar.Bar{Pos: [2]int{0, 20}, RangeY: [2]int{0, 99}}, 0.333, 0.5)
+	near := func(got, want float64) bool { return math.Abs(got-want) < 1e-9 }
+	if !near(front.Y, 20) || !near(front.H, 100.0/3) || !near(trail.Y, 20+100.0/3) || !near(trail.H, 50.0/3) || !near(front.W, 320) {
+		t.Errorf("front %+v, trail %+v", front, trail)
+	}
 }
 
 // A life bar with scalefill draws its fills whole, clipped to the full range,

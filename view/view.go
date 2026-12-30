@@ -236,6 +236,8 @@ type View struct {
 	out  *List
 	// layer is the layer the ops being added are on (see beginLayer).
 	layer int
+	// pixels is the size of the picture the view is drawn in, 0 for that of the view (see SetPixels).
+	pixels [2]int
 }
 
 // ErrNoDef is the error of Open for a fight.def that cannot be read.
@@ -335,6 +337,26 @@ func (v *View) Reset() { v.tick = -1 }
 // fightscreen scale and offset for that game size).
 func (v *View) screen() lifebar.Screen {
 	return v.lb.Screen([2]int{Width, Height}, [2]int{Width, Height})
+}
+
+// SetPixels tells the size, in pixels, of the picture the 320x240 view is drawn in: the fills of the bars are cut at one
+// of its pixels, as Ikemen GO cuts them at one of its window's (calcBarFillRect, v1.0.0, fightscreen.go:419-441). Their
+// OpClip is then no whole number of the view. Without it they are cut at a pixel of 320x240.
+func (v *View) SetPixels(width, height int) { v.pixels = [2]int{width, height} }
+
+// clips is Bar.Clips in the view's units, cut at the pixels of the picture.
+func (v *View) clips(b *lifebar.Bar, top, mid float32) (front, trail lifebar.Rect) {
+	if v.pixels[0] <= 0 || v.pixels[1] <= 0 {
+		return b.Clips(v.screen(), top, mid)
+	}
+	front, trail = b.Clips(v.lb.Screen([2]int{Width, Height}, v.pixels), top, mid)
+	return v.fromPixels(front), v.fromPixels(trail)
+}
+
+// fromPixels is a rectangle of the picture in the view's units.
+func (v *View) fromPixels(r lifebar.Rect) lifebar.Rect {
+	x, y := Width/float64(v.pixels[0]), Height/float64(v.pixels[1])
+	return lifebar.Rect{X: r.X * x, Y: r.Y * y, W: r.W * x, H: r.H * y}
 }
 
 // Draw fills l with the lifebar showing s at tick: the bars, the faces, the names
@@ -656,11 +678,11 @@ func (v *View) addBarBody(s lifebar.Screen, b *picked, layer, ticks int, f fills
 // and their sprites scaled along it by their fill (LifeBar.draw, fightscreen.go:
 // 721, 748-753).
 func (v *View) addFills(s lifebar.Screen, b *picked, layer, ticks int, f fills) {
-	front, trail := b.bar.Clips(s, f.top, f.mid)
+	front, trail := v.clips(b.bar, f.top, f.mid)
 	mid, top := &b.bar.Mid, b.front()
 	var scaledMid, scaledTop lifebar.Element
 	if f.scale {
-		front, _ = b.bar.Clips(s, 1, 1)
+		front, _ = v.clips(b.bar, 1, 1)
 		trail = front
 		scaledMid, scaledTop = scaledAlong(b.bar, mid, f.mid), scaledAlong(b.bar, top, f.top)
 		mid, top = &scaledMid, &scaledTop

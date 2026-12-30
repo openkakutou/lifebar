@@ -51,6 +51,8 @@ On a canvas 2D: `ctx.save(); ctx.transform(a, b, c, d, e, f);`, draw the upright
 
 The clip in force (code 4) is not turned: it stays a rectangle of the view. A culling or a "difference" rectangle worked out from the box must use the bounds of the four moved corners.
 
+The clips of the fills of the bars fall on whole numbers of the view, or on a pixel of the picture when the host gave its size (`View.SetPixels`). Those are not whole numbers of the view: once scaled, round one that is within 1/512 of a whole number. The clip of a window (a portrait's) can have any fraction.
+
 A painter that ignores the six numbers draws the sprite upright at its place, as it did before v0.25.0.
 
 ### Blending it

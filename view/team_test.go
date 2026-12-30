@@ -229,8 +229,11 @@ func TestAddFaces_SimulMarksTheMemberOutOfLife(t *testing.T) {
 	fr := teamFrame(v, [2]Team{simul2, {}})
 	fr.sides[0].bars[1].health = 0
 	v.fr = *fr
-	v.addFaces(0, &Faces{})
-	equalOps(t, v.out.Ops, []Op{sprite(6, 0, 90, 110, 16, 16)})
+	sheet := v.fr.sides[0].bars[1].sheet
+	var faces Faces
+	faces[sheet] = Face{Size: [2]int{10, 10}}
+	v.addFaces(0, &faces)
+	equalOps(t, v.out.Ops, []Op{{Kind: OpFace, Face: sheet, X: 90, Y: 110, W: 10, H: 10}, sprite(6, 0, 90, 110, 16, 16)})
 }
 
 // A face is drawn from the slot's sheet: in Simul, the second member of team 2

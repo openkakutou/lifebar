@@ -194,8 +194,11 @@ func (v *View) addFaces(ticks int, faces *Faces) {
 				v.addElement(s, &fa.Bg0, fa.Pos, layer, ticks)
 				v.addElement(s, &fa.Bg1, fa.Pos, layer, ticks)
 				v.addElement(s, &fa.Bg2, fa.Pos, layer, ticks)
-				v.addFace(s, faces, Portrait(seat.sheet, false), fa.FaceLayout, fa.Pos, layer)
-				if seat.health <= 0 {
+				portrait := Portrait(seat.sheet, false)
+				v.addFace(s, faces, portrait, fa.FaceLayout, fa.Pos, layer)
+				// The KO layer is over a portrait: none without one (v1.0.0, fightscreen.go:1864-1905).
+				hasFace := faces[portrait].Size != [2]int{}
+				if hasFace && seat.health <= 0 {
 					v.addElement(s, &fa.Ko, fa.Pos, layer, ticks)
 				}
 				v.addElement(s, &fa.Top, fa.Pos, layer, ticks)

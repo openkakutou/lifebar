@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-30
+
+### Fixed
+- The `ko` layer of a fighter without a portrait is not drawn, as in Ikemen GO v1.0.0.
+
 ## [0.32.0] - 2026-12-30
 
 ### Added

@@ -75,7 +75,7 @@ func TestDraw_WritesTheNamesOverThePlatesOfThePortraits(t *testing.T) {
 	v := fullView(t)
 	v.fonts[1] = numFont(t)
 	var list List
-	v.Draw(&list, &State{}, 1)
+	v.Draw(&list, &State{Faces: Faces{{Size: [2]int{10, 10}}}}, 1)
 	lastPlate, firstName := -1, -1
 	for _, run := range list.Owners {
 		if run.Section == SectionFace {
@@ -108,12 +108,12 @@ func TestAddFaces_CutsAPortraitToItsWindow(t *testing.T) {
 	})
 }
 
-// A fighter without a portrait draws none, its other face layers stay.
+// A fighter without a portrait draws none, nor the KO layer that goes over it (v1.0.0, fightscreen.go:1864-1905).
 func TestAddFaces_SkipsAFighterWithoutAPortrait(t *testing.T) {
 	v := fullView(t)
 	v.fr = oneOnOneFrame(v, [2]int{0, 1000})
 	v.addFaces(0, &Faces{})
-	equalOps(t, v.out.Ops, []Op{sprite(6, 0, 30, 110, 16, 16)})
+	equalOps(t, v.out.Ops, nil)
 }
 
 // A best of 3 is won in 2 rounds: each side gets a bg0 per round it takes at
